@@ -3305,12 +3305,13 @@ const CIERRES_FIJOS = [
   {c:'126', d:'Cambio de lámpara agotada'}, {c:'129', d:'Apriete CFE suelta'}, {c:'130', d:'Automático operado'},
   {c:'131', d:'Automático operado por 3eros'}, {c:'999', d:'Otros'},
 ];
-const LIBRERIA = {falla: {punto: null, monoposte: null, circuito: null}, cierre: null, desc: {punto: {}, monoposte: {}, circuito: {}, cierre: {}}, frec: null};
+const LIBRERIA = {solo: {}, falla: {punto: null, monoposte: null, circuito: null}, cierre: null, desc: {punto: {}, monoposte: {}, circuito: {}, cierre: {}}, frec: null};
 const LIBRERIA_CACHE = 'libreriaCodigosV1';
 function libreriaAplicar(d){
   ['punto', 'monoposte', 'circuito'].forEach(cat => {
     const filas = (d.falla || []).filter(f => f.categoria === cat);
     LIBRERIA.desc[cat] = Object.fromEntries(filas.map(f => [f.codigo, f.descripcion]));
+    filas.forEach(f => { if(f.solo_cierres && f.solo_cierres.length) LIBRERIA.solo[f.codigo] = f.solo_cierres; else delete LIBRERIA.solo[f.codigo]; });
     LIBRERIA.falla[cat] = filas.filter(f => f.activo).sort((a, b) => (a.orden - b.orden) || a.codigo.localeCompare(b.codigo)).map(f => ({c: f.codigo, d: f.descripcion}));
   });
   const ci = d.cierre || [];
@@ -3320,7 +3321,7 @@ function libreriaAplicar(d){
 }
 async function cargarLibreria(){
   try{
-    const [falla, cierre] = await Promise.all([db.select('codigos_falla', 'select=categoria,codigo,descripcion,orden,activo'), db.select('codigos_cierre', 'select=codigo,descripcion,orden,activo,corte')]);
+    const [falla, cierre] = await Promise.all([db.select('codigos_falla', 'select=categoria,codigo,descripcion,orden,activo,solo_cierres'), db.select('codigos_cierre', 'select=codigo,descripcion,orden,activo,corte')]);
     let frec = null; try{ frec = await db.rpc('codigos_frecuentes', {p_dias: 90}); }catch(e){}
     const d = {falla, cierre, frec};
     libreriaAplicar(d);
@@ -4443,7 +4444,7 @@ async function abrirPopupFalla(feat){
   // Cronología: todo en el orden en que ocurrió (pendiente, comentarios, reparación)
   lineaTiempo.sort((a, b) => new Date(a.t || 0) - new Date(b.t || 0));
   const infoReparacion = lineaTiempo.map(e => e.html).join('');
-  const CATALOGO_CIERRES = catalogoActivo('cierre');
+  const CATALOGO_CIERRES = catalogoActivo('cierre').filter(x => !LIBRERIA.solo[p.tipo_falla] || LIBRERIA.solo[p.tipo_falla].includes(x.c));
 
 // Botón "Eliminar": admin puede eliminar cualquiera en cualquier momento;
   // el creador (ITO/ITO2/admin) solo su propia falla, no reparada, dentro de 15 min
@@ -13111,7 +13112,7 @@ function libMostrarTab(t){
 }
 async function libCargarCodigos(){
   const esCierre = LIB.tab === 'cierre', tb = document.getElementById('libTbody');
-  document.getElementById('libThead').innerHTML = ['Orden', 'Código', 'Descripción'].concat(esCierre ? ['Grupo'] : []).concat(['Acciones']).map(h => `<th style="padding:8px 10px;">${h}</th>`).join('');
+  document.getElementById('libThead').innerHTML = ['Orden', 'Código', 'Descripción'].concat(esCierre ? ['Grupo'] : ['Solo cierres']).concat(['Acciones']).map(h => `<th style="padding:8px 10px;">${h}</th>`).join('');
   tb.innerHTML = `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--ink-soft);">Cargando...</td></tr>`;
   try{
     LIB.filas = esCierre
@@ -13135,13 +13136,14 @@ function libPintar(){
     <td style="padding:6px 10px; font-weight:700;">${escHtml(f.codigo)}</td>
     <td style="padding:6px 10px;"><input type="text" class="popup-input lib-desc" maxlength="120" value="${escHtml(f.descripcion)}" style="margin:0; padding:6px 8px; min-width:200px;"></td>
     ${esCierre ? `<td style="padding:6px 10px;"><input type="text" class="popup-input lib-grupo" maxlength="40" list="libGrupos" value="${escHtml(f.grupo)}" style="margin:0; padding:6px 8px; min-width:150px;"></td>` : ''}
+    ${esCierre ? '' : `<td style="padding:6px 10px;"><input type="text" class="popup-input lib-solo" maxlength="60" placeholder="todos (ej. 200)" title="Códigos de cierre con los que se puede cerrar esta falla, separados por coma. Vacío = cualquiera." value="${escHtml((f.solo_cierres || []).join(', '))}" style="margin:0; padding:6px 8px; width:110px;"></td>`}
     <td style="padding:6px 10px; min-width:180px;"><button class="lib-guardar" style="${btn('var(--primary)')}">Guardar</button><button class="lib-activo" style="${btn(f.activo ? 'var(--amber)' : 'var(--green,#2e7d32)')}">${f.activo ? 'Desactivar' : 'Reactivar'}</button></td>
   </tr>`).join('') || `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--ink-soft);">Sin códigos.</td></tr>`;
   tb.querySelectorAll('tr[data-i]').forEach(tr => {
     const i = +tr.dataset.i, f = LIB.filas[i];
     tr.querySelector('.lib-sube').onclick = () => libMover(i, -1);
     tr.querySelector('.lib-baja').onclick = () => libMover(i, 1);
-    tr.querySelector('.lib-guardar').onclick = () => libAccion(() => libActualizar(f, {descripcion: tr.querySelector('.lib-desc').value.trim(), ...(esCierre ? {grupo: (tr.querySelector('.lib-grupo').value.trim() || 'Otros')} : {})}));
+    tr.querySelector('.lib-guardar').onclick = () => libAccion(() => libActualizar(f, {descripcion: tr.querySelector('.lib-desc').value.trim(), ...(esCierre ? {grupo: (tr.querySelector('.lib-grupo').value.trim() || 'Otros')} : {solo_cierres: (() => { const v = tr.querySelector('.lib-solo').value.split(/[,\s]+/).filter(x => /^[0-9]{3}$/.test(x)); return v.length ? v : null; })()})}));
     tr.querySelector('.lib-activo').onclick = () => libAccion(() => libActualizar(f, {activo: !f.activo}));
   });
 }
