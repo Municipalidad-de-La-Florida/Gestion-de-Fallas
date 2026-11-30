@@ -13137,7 +13137,7 @@ function libPintar(){
     <td style="padding:6px 10px;"><input type="text" class="popup-input lib-desc" maxlength="120" value="${escHtml(f.descripcion)}" style="margin:0; padding:6px 8px; min-width:200px;"></td>
     ${esCierre ? `<td style="padding:6px 10px;"><input type="text" class="popup-input lib-grupo" maxlength="40" list="libGrupos" value="${escHtml(f.grupo)}" style="margin:0; padding:6px 8px; min-width:150px;"></td>` : ''}
     ${esCierre ? '' : `<td style="padding:6px 10px; min-width:300px;"><div class="lib-solo"></div></td>`}
-    <td style="padding:6px 10px; min-width:180px;"><button class="lib-guardar" style="${btn('var(--primary)')}">Guardar</button><button class="lib-activo" style="${btn(f.activo ? 'var(--amber)' : 'var(--green,#2e7d32)')}">${f.activo ? 'Desactivar' : 'Reactivar'}</button></td>
+    <td style="padding:6px 10px; min-width:180px;"><button class="lib-guardar" style="${btn('var(--primary)')}">Guardar</button><button class="lib-activo" style="${btn(f.activo ? 'var(--amber)' : 'var(--green,#2e7d32)')}">${f.activo ? 'Desactivar' : 'Reactivar'}</button>${esCierre ? `<button class="lib-elim" style="${btn('#c1443c')}">Eliminar</button>` : ''}</td>
   </tr>`).join('') || `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--ink-soft);">Sin códigos.</td></tr>`;
   tb.querySelectorAll('tr[data-i]').forEach(tr => {
     const i = +tr.dataset.i, f = LIB.filas[i];
@@ -13145,6 +13145,7 @@ function libPintar(){
     tr.querySelector('.lib-sube').onclick = () => libMover(i, -1);
     tr.querySelector('.lib-baja').onclick = () => libMover(i, 1);
     tr.querySelector('.lib-guardar').onclick = () => libAccion(() => libActualizar(f, {descripcion: tr.querySelector('.lib-desc').value.trim(), ...(esCierre ? {grupo: (tr.querySelector('.lib-grupo').value.trim() || 'Otros')} : {solo_cierres: (f._solo && f._solo.length) ? f._solo.slice() : null})}));
+    if(esCierre) tr.querySelector('.lib-elim').onclick = () => libEliminarCierre(f);
     tr.querySelector('.lib-activo').onclick = () => libAccion(() => libActualizar(f, {activo: !f.activo}));
   });
 }
@@ -13188,6 +13189,20 @@ function libSoloPintar(cont, f){
   });
   inp.addEventListener('blur', () => { dd.style.display = 'none'; });
   pintarChips();
+}
+async function libEliminarCierre(f){
+  const cod = encodeURIComponent(f.codigo);
+  try{
+    const [rep, pen, usan] = await Promise.all([
+      db.select('reparaciones', `select=id&descripcion=like.*${cod} *&limit=1`),
+      db.select('fallas', `select=id&motivo_pendiente=like.*${cod} *&limit=1`),
+      db.select('codigos_falla', `select=codigo&solo_cierres=cs.{${cod}}&limit=1`)
+    ]);
+    if((rep || []).length || (pen || []).length){ alert(`El cierre ${f.codigo} ya se usó en fallas; borrarlo dejaría el historial sin su descripción. Desactívalo en vez de eliminarlo.`); return; }
+    if((usan || []).length){ alert(`El cierre ${f.codigo} está asignado como "Solo cierres" de la falla ${usan[0].codigo}. Quítalo de ahí primero.`); return; }
+  }catch(e){ alert('No se pudo comprobar si el cierre se usó: ' + String((e && e.message) || e)); return; }
+  if(!confirm(`¿Eliminar el cierre ${f.codigo} · ${f.descripcion}?\nNunca se ha usado, así que no afecta ninguna falla. No se puede deshacer.`)) return;
+  await libAccion(() => db.delete('codigos_cierre', `codigo=eq.${encodeURIComponent(f.codigo)}`));
 }
 function libActualizar(f, cambios){
   return LIB.tab === 'cierre'
