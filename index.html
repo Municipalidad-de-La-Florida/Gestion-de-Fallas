@@ -13136,16 +13136,58 @@ function libPintar(){
     <td style="padding:6px 10px; font-weight:700;">${escHtml(f.codigo)}</td>
     <td style="padding:6px 10px;"><input type="text" class="popup-input lib-desc" maxlength="120" value="${escHtml(f.descripcion)}" style="margin:0; padding:6px 8px; min-width:200px;"></td>
     ${esCierre ? `<td style="padding:6px 10px;"><input type="text" class="popup-input lib-grupo" maxlength="40" list="libGrupos" value="${escHtml(f.grupo)}" style="margin:0; padding:6px 8px; min-width:150px;"></td>` : ''}
-    ${esCierre ? '' : `<td style="padding:6px 10px;"><input type="text" class="popup-input lib-solo" maxlength="60" placeholder="todos (ej. 200)" title="Códigos de cierre con los que se puede cerrar esta falla, separados por coma. Vacío = cualquiera." value="${escHtml((f.solo_cierres || []).join(', '))}" style="margin:0; padding:6px 8px; width:110px;"></td>`}
+    ${esCierre ? '' : `<td style="padding:6px 10px; min-width:300px;"><div class="lib-solo"></div></td>`}
     <td style="padding:6px 10px; min-width:180px;"><button class="lib-guardar" style="${btn('var(--primary)')}">Guardar</button><button class="lib-activo" style="${btn(f.activo ? 'var(--amber)' : 'var(--green,#2e7d32)')}">${f.activo ? 'Desactivar' : 'Reactivar'}</button></td>
   </tr>`).join('') || `<tr><td colspan="5" style="padding:20px; text-align:center; color:var(--ink-soft);">Sin códigos.</td></tr>`;
   tb.querySelectorAll('tr[data-i]').forEach(tr => {
     const i = +tr.dataset.i, f = LIB.filas[i];
+    if(!esCierre){ f._solo = (f.solo_cierres || []).slice(); libSoloPintar(tr.querySelector('.lib-solo'), f); }
     tr.querySelector('.lib-sube').onclick = () => libMover(i, -1);
     tr.querySelector('.lib-baja').onclick = () => libMover(i, 1);
-    tr.querySelector('.lib-guardar').onclick = () => libAccion(() => libActualizar(f, {descripcion: tr.querySelector('.lib-desc').value.trim(), ...(esCierre ? {grupo: (tr.querySelector('.lib-grupo').value.trim() || 'Otros')} : {solo_cierres: (() => { const v = tr.querySelector('.lib-solo').value.split(/[,\s]+/).filter(x => /^[0-9]{3}$/.test(x)); return v.length ? v : null; })()})}));
+    tr.querySelector('.lib-guardar').onclick = () => libAccion(() => libActualizar(f, {descripcion: tr.querySelector('.lib-desc').value.trim(), ...(esCierre ? {grupo: (tr.querySelector('.lib-grupo').value.trim() || 'Otros')} : {solo_cierres: (f._solo && f._solo.length) ? f._solo.slice() : null})}));
     tr.querySelector('.lib-activo').onclick = () => libAccion(() => libActualizar(f, {activo: !f.activo}));
   });
+}
+function libSoloPintar(cont, f){
+  const lista = (LIBRERIA.cierre && LIBRERIA.cierre.length ? LIBRERIA.cierre : (typeof CIERRES_FIJOS !== 'undefined' ? CIERRES_FIJOS : [])).map(x => ({c: x.c, d: x.d}));
+  const desc = (c) => { const x = lista.find(y => y.c === c); return x ? x.d : (LIBRERIA.desc.cierre && LIBRERIA.desc.cierre[c]) || ''; };
+  cont.innerHTML = `<div class="libs-box" style="display:flex; flex-wrap:wrap; gap:5px; align-items:center; border:1px solid var(--line); border-radius:8px; padding:4px 6px; background:#fff;"></div><div class="libs-dd" style="display:none; margin-top:3px; border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.14); background:#fff; max-height:230px; overflow:auto; position:relative; z-index:5;"></div>`;
+  const box = cont.querySelector('.libs-box'), dd = cont.querySelector('.libs-dd');
+  const inp = document.createElement('input'); inp.type = 'text'; inp.autocomplete = 'off';
+  inp.style.cssText = 'border:0; outline:0; font:inherit; font-size:12.5px; min-width:110px; flex:1; padding:3px; background:transparent;';
+  let marcado = 0, opciones = [];
+  const pintarChips = () => {
+    box.innerHTML = '';
+    f._solo.forEach(c => {
+      const chip = document.createElement('span');
+      chip.style.cssText = 'display:inline-flex; gap:6px; align-items:center; background:#efe7fb; color:#4b2a9a; border-radius:14px; padding:3px 4px 3px 10px; font-size:12px;';
+      chip.innerHTML = `<b>${escHtml(c)}</b> ${escHtml(desc(c))}<i style="font-style:normal; cursor:pointer; width:18px; height:18px; border-radius:50%; background:#d9c9f6; text-align:center; line-height:18px;" title="Quitar">×</i>`;
+      chip.querySelector('i').onclick = () => { f._solo = f._solo.filter(x => x !== c); pintarChips(); };
+      box.appendChild(chip);
+    });
+    inp.placeholder = f._solo.length ? '+ agregar cierre…' : 'Todos los cierres (escribe para limitar)';
+    box.appendChild(inp);
+  };
+  const pintarLista = () => {
+    const q = inp.value.trim().toLowerCase();
+    if(!q){ dd.style.display = 'none'; return; }
+    opciones = lista.filter(x => (x.c + ' ' + x.d).toLowerCase().includes(q)).slice(0, 12);
+    if(marcado >= opciones.length) marcado = 0;
+    dd.innerHTML = opciones.map((x, k) => `<div data-c="${escHtml(x.c)}" style="display:flex; gap:10px; padding:7px 10px; border-bottom:1px solid #f0f2f0; cursor:pointer; align-items:center; ${k === marcado ? 'background:#f3eefc;' : ''}"><b style="min-width:34px;">${escHtml(x.c)}</b><span>${escHtml(x.d)}</span>${f._solo.includes(x.c) ? '<span style="margin-left:auto; color:#2e7d32; font-weight:700;">✓ ya agregado</span>' : ''}</div>`).join('') || '<div style="padding:8px 10px; color:var(--ink-soft);">Sin coincidencias</div>';
+    dd.style.display = '';
+    dd.querySelectorAll('[data-c]').forEach(el => el.onmousedown = (e) => { e.preventDefault(); elegir(el.dataset.c); });
+  };
+  const elegir = (c) => { if(!f._solo.includes(c)) f._solo.push(c); f._solo.sort(); inp.value = ''; dd.style.display = 'none'; pintarChips(); inp.focus(); };
+  inp.addEventListener('input', () => { marcado = 0; pintarLista(); });
+  inp.addEventListener('keydown', (e) => {
+    if(e.key === 'ArrowDown'){ e.preventDefault(); marcado = Math.min(marcado + 1, Math.max(opciones.length - 1, 0)); pintarLista(); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); marcado = Math.max(marcado - 1, 0); pintarLista(); }
+    else if(e.key === 'Enter'){ e.preventDefault(); if(opciones[marcado]) elegir(opciones[marcado].c); }
+    else if(e.key === 'Backspace' && !inp.value && f._solo.length){ f._solo.pop(); pintarChips(); }
+    else if(e.key === 'Escape'){ dd.style.display = 'none'; }
+  });
+  inp.addEventListener('blur', () => { dd.style.display = 'none'; });
+  pintarChips();
 }
 function libActualizar(f, cambios){
   return LIB.tab === 'cierre'
