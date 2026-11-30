@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.13';
+const VERSION_APP = '2.14.14';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -84,14 +84,14 @@ const CAT_CIERRES = [
 const DESC_CODIGO = {};
 [...CAT_PUNTO, ...CAT_MONOPOSTE, ...CAT_CIRCUITO].forEach((x) => { DESC_CODIGO[x.c] = x.d; });
 // ---- Librería de códigos (tablas codigos_falla / codigos_cierre), con las listas fijas de arriba como respaldo ----
-const LIBRERIA = { falla: { punto: null, monoposte: null, circuito: null }, cierre: null, desc: { punto: {}, monoposte: {}, circuito: {}, cierre: {} }, frec: null };
+const LIBRERIA = { solo: {},  falla: { punto: null, monoposte: null, circuito: null }, cierre: null, desc: { punto: {}, monoposte: {}, circuito: {}, cierre: {} }, frec: null };
 const LS_LIBRERIA = 'fm_libreria_v1';
 function libreriaAplicar(d) {
   ['punto', 'monoposte', 'circuito'].forEach((cat) => {
     const filas = (d.falla || []).filter((f) => f.categoria === cat);
     LIBRERIA.desc[cat] = Object.fromEntries(filas.map((f) => [f.codigo, f.descripcion]));
     LIBRERIA.falla[cat] = filas.filter((f) => f.activo).sort((a, b) => (a.orden - b.orden) || a.codigo.localeCompare(b.codigo)).map((f) => ({ c: f.codigo, d: f.descripcion }));
-    filas.forEach((f) => { DESC_CODIGO[f.codigo] = f.descripcion; });
+    filas.forEach((f) => { DESC_CODIGO[f.codigo] = f.descripcion; if (f.solo_cierres && f.solo_cierres.length) LIBRERIA.solo[f.codigo] = f.solo_cierres; else delete LIBRERIA.solo[f.codigo]; });
   });
   const ci = d.cierre || [];
   LIBRERIA.desc.cierre = Object.fromEntries(ci.map((f) => [f.codigo, f.descripcion]));
@@ -100,7 +100,7 @@ function libreriaAplicar(d) {
 }
 async function cargarLibreria() {
   try {
-    const [falla, cierre] = await Promise.all([select('codigos_falla', 'select=categoria,codigo,descripcion,orden,activo'), select('codigos_cierre', 'select=codigo,descripcion,orden,activo,corte')]);
+    const [falla, cierre] = await Promise.all([select('codigos_falla', 'select=categoria,codigo,descripcion,orden,activo,solo_cierres'), select('codigos_cierre', 'select=codigo,descripcion,orden,activo,corte')]);
     let frec = null; try { frec = await rpc('codigos_frecuentes', { p_dias: 90 }); } catch (e) { /* sin frecuentes */ }
     const d = { falla, cierre, frec };
     libreriaAplicar(d);
@@ -150,7 +150,7 @@ function htmlCodigosGrupo(cat, items, fila) {
 }
 const filaCierre = (x) => `<button type="button" class="codigo${x.corte ? ' corte' : ''}" data-t="${esc(x.c + ' ' + x.d)}"><b>${x.corte ? '⚡' : esc(x.c)}</b><span>${esc(x.d)}</span></button>`;
 // "Cortado Suministro Distribución" va siempre primero y destacado
-const htmlCierres = () => { const it = catalogoActivo('cierre'); return `<div class="codigos">${it.filter((x) => x.corte).map(filaCierre).join('')}${htmlCodigosGrupo('cierre', it.filter((x) => !x.corte), filaCierre)}</div>`; };
+const htmlCierres = (codFalla) => { const solo = codFalla && LIBRERIA.solo[codFalla]; const it = catalogoActivo('cierre').filter((x) => !solo || solo.includes(x.c)); return `<div class="codigos">${it.filter((x) => x.corte).map(filaCierre).join('')}${htmlCodigosGrupo('cierre', it.filter((x) => !x.corte), filaCierre)}</div>`; };
 const ETIQUETA_ESTADO = { reportada: 'Reportada', pendiente: 'Pendiente', reiterada: 'Reiterada', reparada: 'Reparada' };
 const COLOR_ESTADO = { reportada: '#f2b705', pendiente: '#2fa8d8', reiterada: '#7b3fe4', reparada: '#2e9e57', vencida: '#d33a2c' };
 // Amarillo reportada, morado reiterada, celeste pendiente; pasan a rojo con más de 48 h (reportada/reiterada,
@@ -2776,7 +2776,7 @@ async function editarReparacionApp(p, est) {
     <h2>Editar reparación · OS ${esc(p.ot || '—')}</h2>
     <div class="hint">${esc(est.tipo_falla)}${est.segundos == null ? ' · sin límite de tiempo (admin)' : ''}</div>
     <h3>Trabajo realizado</h3>
-    ${htmlCierres()}
+    ${htmlCierres(est.tipo_falla)}
     <div class="hint">Lo marcado se agrega aquí abajo (puedes editarlo):</div>
     <textarea id="rDesc" class="campo"></textarea>
     <h3>Código de falla</h3>${htmlCodigos(cat, nomCat)}
@@ -2927,7 +2927,7 @@ function formCierre(p, borr) {
     <h2>Registrar reparación</h2>
     <div class="hint">${esc(p.tipo_falla)} · OS ${esc(p.ot || '—')} · ${esc(tipoLabel(p))}${p.tipo === 'linea' ? ' · se cerrarán también sus ' + esc(p.puntos_afectados ?? '') + ' puntos' : ''}</div>
     <h3>Trabajo realizado</h3>
-    ${htmlCierres()}
+    ${htmlCierres(p.tipo_falla)}
     <h3>Información adicional</h3>
     <textarea id="cDesc" class="campo" placeholder="Ej: detalle de lo realizado. Obligatorio si dejas la falla pendiente."></textarea>
     <h3>Fotografías ${exigeFoto ? '<span class="req">obligatoria</span>' : '<span class="hint" style="font-weight:400;">(opcional)</span>'}</h3>
