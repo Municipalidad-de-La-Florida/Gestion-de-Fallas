@@ -1,0 +1,5 @@
+-- Aplicado en producción (02-12-2026): requerimientos de tipo "luminaria" con la luminaria solicitada.
+-- Detalle en la migración requerimientos_tipo_luminaria: columna luminaria_solicitada, tipo 'luminaria' en el CHECK
+-- (obligatoria la luminaria en ese tipo), _req_tipo_label, _req_json y req_listar (búsqueda) con la luminaria,
+-- req_crear(..., p_luminaria) y req_editar(..., p_luminaria) con el parámetro nuevo (las versiones sin él se eliminaron).
+-- Más luminarias_catalogo(): combinaciones modelo/potencia/tipo del inventario con cuántas hay (para el autocompletado).

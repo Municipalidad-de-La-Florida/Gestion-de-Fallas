@@ -964,3 +964,5 @@ html[data-tema=oscuro] .cu-tj,html[data-tema=oscuro] .cu-chips button{ backgroun
 .cqm-s{color:#6b6b6b;font-size:12px}
 .cqm-inf{margin-top:6px;width:100%;border:0;border-radius:8px;padding:8px;background:#7b3fe4;color:#fff;font-weight:700;cursor:pointer}
 .cqm-inf:disabled{opacity:.6}
+
+.rq-lumsol{background:#efe7fb;color:#4b2a9a;border-radius:8px;padding:6px 10px;margin:6px 0;font-size:13px}
