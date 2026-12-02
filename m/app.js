@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.14';
+const VERSION_APP = '2.14.15';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -4665,7 +4665,7 @@ function rqPintarDetalle() {
       <div class="rq-sub">${esc(r.ubicacion)}${r.lat != null ? ` · <a href="#" id="rqMapa" style="color:var(--pri);font-weight:700;">Ver en el mapa</a>` : ''}</div>
       ${rqDistTxt(r)}
       ${r.lat != null ? `<div class="rq-acc" style="margin:8px 0 0;"><a class="rq-btn rq-ir" id="rqIr" href="${esc(urlComoLlegar([r.lat, r.lng]))}" target="_blank" rel="noopener">🧭 Cómo llegar</a></div>` : ''}
-      <div class="rq-box"><b>Solicitud</b><div class="rq-txt">${escTel(r.descripcion)}</div>${fSol.length ? rqFotosHtml(fSol, 'solicitud', false) : ''}</div>
+      <div class="rq-box"><b>Solicitud</b>${r.luminaria ? `<div class="rq-lumsol">💡 Luminaria solicitada: <b>${esc(r.luminaria)}</b></div>` : ''}<div class="rq-txt">${escTel(r.descripcion)}</div>${fSol.length ? rqFotosHtml(fSol, 'solicitud', false) : ''}</div>
       <div class="rq-sub">${quien}</div>${ejecBox}
       ${botones ? `<div class="rq-acc" id="rqAcc">${botones}</div><div id="rqForm"></div>` : ''}
     </div>
@@ -4713,16 +4713,19 @@ function rqAbrirForm(k) {
   if (k === 'editar') {
     z.innerHTML = `<div class="rq-form"><b>Editar requerimiento</b>
       <label>Tipo</label><select id="rqEdTipo">${RQ_TIPOS.map(([v, t]) => `<option value="${v}" ${v === r.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <div id="rqEdLumBox" style="display:${r.tipo === 'luminaria' ? '' : 'none'};"><label>Luminaria solicitada</label><div id="rqEdLum"></div></div>
       <label>Solicitud</label><textarea id="rqEdDesc" rows="4"></textarea>
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="rq-btn rq-p" id="rqOk">Guardar cambios</button><button type="button" class="rq-btn" id="rqNo">Cancelar</button></div><div class="rq-err" id="rqErr"></div></div>`;
     $('#rqEdDesc').value = r.descripcion;
+    let lumEd = r.luminaria || ''; rqLumCampo($('#rqEdLum'), lumEd, (v) => { lumEd = v; });
+    $('#rqEdTipo').addEventListener('change', () => { $('#rqEdLumBox').style.display = $('#rqEdTipo').value === 'luminaria' ? '' : 'none'; });
     $('#rqNo').addEventListener('click', () => { z.innerHTML = ''; });
     $('#rqOk').addEventListener('click', async () => {
       const err = $('#rqErr'), desc = $('#rqEdDesc').value.trim(), tipo = $('#rqEdTipo').value;
       if (!desc) { err.textContent = 'Escribe la solicitud.'; return; }
       if (desc === r.descripcion && tipo === r.tipo) { err.textContent = 'No hay cambios que guardar.'; return; }
       $('#rqOk').disabled = true;
-      try { await rpc('req_editar', { p_id: r.id, p_tipo: tipo, p_descripcion: desc }); await rqRecargarDetalle(); toast('Requerimiento editado', 'ok'); }
+      try { await rpc('req_editar', { p_id: r.id, p_tipo: tipo, p_descripcion: desc, p_luminaria: tipo === 'luminaria' ? lumEd.trim() : null }); await rqRecargarDetalle(); toast('Requerimiento editado', 'ok'); }
       catch (e) { err.textContent = e.message; $('#rqOk').disabled = false; }
     });
     return;
@@ -4748,14 +4751,44 @@ async function rqEjecutarAccion(k, com, dest, err, btn) {
 }
 
 /* ---- Nuevo requerimiento (desde la app) ---- */
-const RQ_TIPOS = [['despeje', 'Despeje de luminaria'], ['retiro', 'Retiro de luminaria'], ['instalacion', 'Instalación de luminaria'], ['otro', 'Otro']];
+const RQ_TIPOS = [['despeje', 'Despeje de luminaria'], ['retiro', 'Retiro de luminaria'], ['instalacion', 'Instalación de luminaria'], ['luminaria', 'Luminaria'], ['otro', 'Otro']];
 const rqCrea = () => !!S.perfil && (rol() === 'admin' || tiene('req_crear'));
+let LUM_CAT = null;
+async function rqLumCatalogo(){
+  if (LUM_CAT) return LUM_CAT;
+  try{ LUM_CAT = (await rpc('luminarias_catalogo')) || []; }catch(e){ LUM_CAT = []; }
+  return LUM_CAT;
+}
+function rqLumCampo(cont, valor, onCambio){
+  cont.innerHTML = `<input type="text" class="rq-luminp" maxlength="80" autocomplete="off" placeholder="Escribe modelo o potencia (ej. VIENTO 39) o una descripción" style="width:100%;box-sizing:border-box;"><div class="rq-lumdd" style="display:none;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.14);background:#fff;max-height:220px;overflow:auto;margin-top:3px;"></div>`;
+  const inp = cont.querySelector('input'), dd = cont.querySelector('.rq-lumdd'); inp.value = valor || '';
+  let op = [], mk = 0;
+  const txt = x => [x.modelo, x.potencia != null ? x.potencia + ' W' : '', x.tipo_lum].filter(Boolean).join(' · ');
+  const lista = async () => {
+    const q = inp.value.trim().toLowerCase(); if(!q){ dd.style.display = 'none'; return; }
+    const cat = await rqLumCatalogo(), ps = q.split(/\s+/);
+    op = cat.filter(x => { const h = (txt(x) + ' ' + x.potencia).toLowerCase(); return ps.every(p => h.includes(p)); }).slice(0, 12);
+    if(mk >= op.length) mk = 0;
+    dd.innerHTML = op.map((x, k) => `<div data-k="${k}" style="display:flex;gap:10px;padding:7px 10px;border-bottom:1px solid #f0f2f0;cursor:pointer;${k === mk ? 'background:#f3eefc;' : ''}"><b>${esc(x.modelo)}</b><span>${esc([x.potencia != null ? x.potencia + ' W' : '', x.tipo_lum].filter(Boolean).join(' · '))}</span><small style="margin-left:auto;color:var(--rsoft);">${x.n} en la comuna</small></div>`).join('') || '<div style="padding:8px 10px;color:var(--rsoft);">Sin coincidencias: se guardará lo que escribas.</div>';
+    dd.style.display = '';
+    dd.querySelectorAll('[data-k]').forEach(el => el.onmousedown = e => { e.preventDefault(); elegir(op[+el.dataset.k]); });
+  };
+  const elegir = x => { inp.value = txt(x); dd.style.display = 'none'; onCambio(inp.value); };
+  inp.addEventListener('input', () => { mk = 0; onCambio(inp.value); lista(); });
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown'){ e.preventDefault(); mk = Math.min(mk + 1, Math.max(op.length - 1, 0)); lista(); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); mk = Math.max(mk - 1, 0); lista(); }
+    else if(e.key === 'Enter' && dd.style.display !== 'none' && op[mk]){ e.preventDefault(); elegir(op[mk]); }
+    else if(e.key === 'Escape'){ dd.style.display = 'none'; }
+  });
+  inp.addEventListener('blur', () => { dd.style.display = 'none'; });
+}
 function rqNuevoVacio() {
   const g = (RQ.destinos && RQ.destinos.gestores) || [];
-  return { tipo: 'retiro', desc: '', descHtml: '', modo: 'catastro', q: '', res: [], gid: null, gidTxt: '', lat: null, lng: null, ubic: '', urgente: false, derivar: g.length === 1 ? g[0].id : '', fotos: [] };
+  return { tipo: 'retiro', lum: '', desc: '', descHtml: '', modo: 'catastro', q: '', res: [], gid: null, gidTxt: '', lat: null, lng: null, ubic: '', urgente: false, derivar: g.length === 1 ? g[0].id : '', fotos: [] };
 }
 /* ---- Editor de "Solicitud" con burbujas (solo ayuda a escribir; se guarda texto plano) ---- */
-const RQ_TIPO_TXT = {despeje: 'el despeje de la luminaria', retiro: 'el retiro de la luminaria', instalacion: 'la instalación de una luminaria', otro: 'lo siguiente'};
+const RQ_TIPO_TXT = {despeje: 'el despeje de la luminaria', retiro: 'el retiro de la luminaria', instalacion: 'la instalación de una luminaria', luminaria: 'una luminaria', otro: 'lo siguiente'};
 function rqSolBurbuja(cls, txt, k){
   const s = document.createElement('span'); s.className = 'rqsb ' + cls; s.contentEditable = 'false'; s.dataset.t = txt; if(k) s.dataset.k = k;
   s.appendChild(document.createTextNode(txt));
@@ -4793,7 +4826,7 @@ function rqSolCambiarTipo(ed, tipo){
 }
 /* Menú de dos niveles de la burbuja: categorías → trabajos. tipo = valor del requerimiento; t = texto de la burbuja; urg = marca Urgente; ind = qué hay que indicar después */
 const RQ_MENU = [
-  {c: 'Típicas', it: [{tipo: 'despeje', t: 'el despeje de la luminaria', n: 'Despeje de luminaria'}, {tipo: 'retiro', t: 'el retiro de la luminaria', n: 'Retiro de luminaria'}, {tipo: 'instalacion', t: 'la instalación de una luminaria', n: 'Instalación de luminaria'}, {tipo: 'otro', t: 'lo siguiente', n: 'Otro'}]},
+  {c: 'Típicas', it: [{tipo: 'despeje', t: 'el despeje de la luminaria', n: 'Despeje de luminaria'}, {tipo: 'retiro', t: 'el retiro de la luminaria', n: 'Retiro de luminaria'}, {tipo: 'instalacion', t: 'la instalación de una luminaria', n: 'Instalación de luminaria'}, {tipo: 'luminaria', t: 'una luminaria', n: 'Luminaria (indicar cuál)'}, {tipo: 'otro', t: 'lo siguiente', n: 'Otro'}]},
   {c: '🔴 Urgentes', it: [{tipo: 'otro', t: 'luminaria colgando', urg: 1}, {tipo: 'otro', t: 'poste energizado', urg: 1}, {tipo: 'otro', t: 'calpe colgando energizado', urg: 1}]},
   {c: 'Instalar', it: [{tipo: 'instalacion', t: 'instalar luminaria', ind: 'luminaria'}, {tipo: 'otro', t: 'instalar tapa tablero'}, {tipo: 'otro', t: 'instalar tapa escotilla'}]},
   {c: 'Retirar', it: [{tipo: 'retiro', t: 'retirar luminaria', ind: 'luminaria'}, {tipo: 'otro', t: 'retirar gancho en desuso', ind: 'vial o peatonal'}]},
@@ -4864,20 +4897,24 @@ function rqAbrirNuevo(conservar) {
     <div style="display:flex;align-items:center;gap:8px;margin:0 0 8px;padding-right:48px;"><h2 style="color:var(--pri);margin:0;flex:1;">Nuevo requerimiento</h2><label class="rq-urgt"><input type="checkbox" id="rnUrg" ${n.urgente ? 'checked' : ''}> 🔴 Urgente</label></div>
     <div class="rq-form">
     <label style="margin-top:0;">Solicitud</label><div class="rqs-wrap"><div id="rnDesc" class="rqs-ed" contenteditable="true" role="textbox" aria-multiline="true"></div></div><div class="rqs-hint">Toca la burbuja morada para cambiar el tipo y sigue escribiendo.</div><div id="rnSFrases" class="rqs-chips"></div>
+    <div id="rnLumBox" style="display:none;"><label>Luminaria solicitada <span class="rq-req">*</span></label><div id="rnLumIn"></div></div>
     <label>Punto <span class="rq-req">*</span></label>
     <div id="rnPunto" style="margin-top:8px;"></div><div id="rnSChips" class="rqs-chips" style="display:none;"></div>
     <label>Derivar a <span class="rq-req">*</span></label><select id="rnDer"><option value="">— Elige el contratista —</option>${gs.map((g) => `<option value="${esc(g.id)}" ${n.derivar === g.id ? 'selected' : ''}>${esc(g.nombre)}</option>`).join('')}</select>
     <label>Fotos (opcional, máximo 5)</label><div id="rnFotos"></div>
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="rq-btn rq-p" id="rnOk">Ingresar requerimiento</button><button type="button" class="rq-btn" id="rnNo">Cancelar</button></div><div class="rq-err" id="rnErr"></div></div></div>`);
-  const leer = () => { const tb = $('#rnDesc', h).querySelector('.rqsb.tipo'); n.tipo = tb ? tb.dataset.k : 'otro'; n.desc = rqSolTexto($('#rnDesc', h)); n.descHtml = $('#rnDesc', h).innerHTML; n.derivar = $('#rnDer', h).value; n.urgente = $('#rnUrg', h).checked; const q = $('#rnQ', h); if (q) n.q = q.value; const u = $('#rnUbic', h); if (u) n.ubic = u.value; };
+  const leer = () => { const tb = $('#rnDesc', h).querySelector('.rqsb.tipo'); n.tipo = tb ? tb.dataset.k : 'otro'; n.desc = rqSolTexto($('#rnDesc', h)); n.descHtml = $('#rnDesc', h).innerHTML; n.derivar = $('#rnDer', h).value; n.urgente = $('#rnUrg', h).checked; const q = $('#rnQ', h); if (q) n.q = q.value; const u = $('#rnUbic', h); if (u) n.ubic = u.value;  $('#rnLumBox', h).style.display = n.tipo === 'luminaria' ? '' : 'none'; };
+  rqLumCampo($('#rnLumIn', h), n.lum, (v) => { n.lum = v; });
   const cambiaTipo = (k) => { rqSolCambiarTipo($('#rnDesc', h), k); n.tipo = k; leer(); };
   rqSolMontar($('#rnDesc', h), $('#rnSChips', h), n, rpc, cambiaTipo, $('#rnSFrases', h));
+  leer();
   const okBtn = () => { $('#rnOk', h).disabled = !$('#rnDer', h).value; }; $('#rnDer', h).addEventListener('change', okBtn); okBtn();
   $('#rnNo', h).addEventListener('click', () => { RQ.nuevo = null; cerrarHoja(); });
   rqPintarPuntoN(h, leer); rqPintarFotosN(h);
   $('#rnOk', h).addEventListener('click', async () => {
     leer(); const err = $('#rnErr', h); err.textContent = '';
     if (!n.desc.trim()) { err.textContent = 'Escribe la solicitud.'; return; }
+    if (n.tipo === 'luminaria' && !n.lum.trim()) { err.textContent = 'Indica la luminaria solicitada.'; return; }
     if (n.modo === 'catastro' && !n.gid) { err.textContent = 'Busca y elige el punto del catastro.'; return; }
     if (n.modo === 'libre' && (n.lat == null || n.lng == null)) { err.textContent = 'Marca el punto en el mapa o usa tu ubicación.'; return; }
     if (!n.derivar) { err.textContent = 'Elige a qué contratista se deriva.'; return; }
@@ -4885,7 +4922,7 @@ function rqAbrirNuevo(conservar) {
     let r;
     try {
       r = await rpc('req_crear', { p_tipo: n.tipo, p_descripcion: n.desc.trim(), p_punto_gid: n.modo === 'catastro' ? n.gid : null, p_lat: n.modo === 'libre' ? n.lat : null, p_lng: n.modo === 'libre' ? n.lng : null,
-        p_ubicacion_texto: n.modo === 'libre' ? (n.ubic.trim() || null) : null, p_urgente: n.urgente, p_derivar_a: n.derivar });
+        p_ubicacion_texto: n.modo === 'libre' ? (n.ubic.trim() || null) : null, p_urgente: n.urgente, p_derivar_a: n.derivar, p_luminaria: n.tipo === 'luminaria' ? n.lum.trim() : null });
     } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = 'Ingresar requerimiento'; return; }
     const fallas = [];
     for (const f of n.fotos) { try { await rqSubirFoto(r.id, 'solicitud', f.blob); } catch (e) { fallas.push(e.message); } }
