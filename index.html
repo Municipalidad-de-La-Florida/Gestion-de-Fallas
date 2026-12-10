@@ -387,6 +387,26 @@ window.addEventListener('load', function(){
   .mapa-suave{filter: grayscale(1) contrast(.82) brightness(1.1);}
   .ana-crit:hover{border-color:var(--primary-light); background:#f7f8f7;}
   #selectorInspecciones input[type=date], #selectorInspecciones select{border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12.5px; background:#fff; font-family:inherit;}
+  /* Calendario de la pestaña Inspecciones (mismo aspecto que el del informe) */
+  .ical-mes{font-weight:800; color:var(--primary); font-size:13px; margin:12px 0 5px;}
+  .ical{display:grid; grid-template-columns:repeat(7,1fr); gap:3px;}
+  .ical-h{background:var(--primary); color:#fff; font-weight:700; font-size:10.5px; text-align:center; border-radius:10px; padding:2px 0;}
+  .ical-d{min-height:44px; border:1px solid #d6ded8; border-radius:7px; background:#fff; padding:2px 2px 3px; text-align:center; font-size:10px; font-weight:700; color:#1e2823; cursor:default;}
+  .ical-d.fuera{background:#f9faf9; border-color:#ecf0ed; color:#bec6c1;}
+  .ical-d.finde{background:#ecf0ed; color:#78847d;}
+  .ical-d.sin{background:#fde8cd; color:#967850;}
+  .ical-d.op{background:#fff6d6;}
+  .ical-d.hay{cursor:pointer;}
+  .ical-d.hay:hover{border-color:var(--primary);}
+  .ical-d.sel{outline:2px solid var(--primary); outline-offset:-1px;}
+  .ical-c{display:flex; flex-wrap:wrap; justify-content:center; gap:1px; margin-top:1px;}
+  .ical-i{width:14px; height:14px; border-radius:50%; color:#fff; font-size:6.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center;}
+  .ical-i.tenue{opacity:.2;}
+  .ical-leg{display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:var(--ink-soft); margin:6px 0 4px;}
+  .ical-leg b{display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:-1px; margin-right:4px; border:1px solid #d6ded8;}
+  .ical-ito{display:flex; gap:4px 12px; flex-wrap:wrap; font-size:11.5px; margin:6px 0;}
+  .ical-ito .ical-i{width:16px; height:16px; margin-right:4px; font-size:7px;}
+  .ical-chip{display:inline-flex; gap:6px; align-items:center; background:#e4f1e8; color:var(--primary); border-radius:12px; padding:2px 10px; font-size:11.5px; font-weight:700; margin:4px 0; cursor:pointer;}
   .insp-card{border:1.5px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; cursor:pointer; background:#fff;}
   .insp-card:hover{border-color:var(--primary-light); background:#f7f8f7;}
   .insp-card.sel{border-color:var(--primary); background:#eef5f1;}
@@ -6984,15 +7004,29 @@ document.querySelectorAll('.insp-rango-btn').forEach(b => b.onclick = () => sele
 });
 document.getElementById('inspItoSelect').onchange = () => renderListadoInspecciones();
 
+async function cargarOperativosInsp(ini, fin){
+  inspOpsFechas = new Set();
+  try{
+    const fs = inspeccionesCache.map(i => String(i.fecha).slice(0, 10)).sort();
+    const a = ini || fs[0], b = fin || fs[fs.length - 1];
+    if(!a || !b) return;
+    const d = await traerOperativos(a, b);
+    ((d && d.operativos) || []).forEach(o => inspOpsFechas.add(String(o.fecha).slice(0, 10)));
+  }catch(e){ /* sin operativos: el calendario se muestra igual */ }
+}
+
 async function cargarListadoInspecciones(){
   const content = document.getElementById('statsContent');
   const req = ++inspListadoReq;
+  inspDiaFiltro = '';
   content.innerHTML = '<div class="empty-state">Cargando...</div>';
   if(inspeccionesModoRecientes){
     try{
       const filas = await db.rpc('inspecciones_recientes', {p_limite: 6});
       if(req !== inspListadoReq) return;
       inspeccionesCache = Array.isArray(filas) ? filas : [];
+      await cargarOperativosInsp();
+      if(req !== inspListadoReq) return;
       actualizarSelectorIto();
       renderListadoInspecciones();
     }catch(e){
@@ -7010,6 +7044,8 @@ async function cargarListadoInspecciones(){
     const filas = await db.rpc('inspecciones_listado', {p_inicio: ini, p_fin: fin, p_ito: null});
     if(req !== inspListadoReq) return;
     inspeccionesCache = Array.isArray(filas) ? filas : [];
+    await cargarOperativosInsp(ini, fin);
+    if(req !== inspListadoReq) return;
     actualizarSelectorIto();
     renderListadoInspecciones();
   }catch(e){
@@ -7062,13 +7098,72 @@ function pasaFiltroInsp(i){
   }
   return true;
 }
+// ---------- Calendario de inspecciones (pestaña Inspecciones) ----------
+const PALETA_ICAL = ['#2563a8', '#c0392b', '#e67e22', '#16a085', '#8e44ad', '#34495e', '#b8860b', '#27ae60', '#7f8c8d', '#b03a8c', '#1abc9c', '#d35400'];
+let inspOpsFechas = new Set();     // días con operativo dentro del rango cargado
+let inspDiaFiltro = '';            // día elegido en el calendario ('' = todos)
+const inspFechaDe = (i) => String(i.fecha).slice(0, 10);
+const inicialesItoWeb = (n) => { const p = String(n || '?').trim().split(/\s+/); return (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase(); };
+function calendarioInspeccionesHtml(todas, itoSel){
+  if(!todas.length) return '';
+  const fechas = todas.map(inspFechaDe).sort();
+  let ini = fechas[0], fin = fechas[fechas.length - 1];
+  if(!inspeccionesModoRecientes){
+    const a = document.getElementById('fechaInspInicio').value, b = document.getElementById('fechaInspFin').value;
+    if(a && b){ ini = a; fin = b; }
+  }
+  const nombres = [...new Set(todas.map(i => i.ito_nombre))].sort((a, b) => String(a).localeCompare(String(b), 'es'));
+  const colorDe = {}; nombres.forEach((n, k) => { colorDe[n] = PALETA_ICAL[k % PALETA_ICAL.length]; });
+  const porDia = {};
+  todas.forEach(i => { (porDia[inspFechaDe(i)] = porDia[inspFechaDe(i)] || new Map()).set(i.ito_id, i.ito_nombre); });
+  const verSin = tiene('inspecciones_todas');   // el ITO común solo ve las suyas: no tiene sentido marcar días "sin inspección"
+  const meses = [];
+  { let yy = +ini.slice(0, 4), mm = +ini.slice(5, 7); const yf = +fin.slice(0, 4), mf = +fin.slice(5, 7);
+    while(yy < yf || (yy === yf && mm <= mf)){ meses.push([yy, mm]); mm++; if(mm > 12){ mm = 1; yy++; } } }
+  const MES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const mostrar = meses.slice(-4);
+  let habilesSin = 0;
+  const bloques = mostrar.map(([yy, mm]) => {
+    const nDias = new Date(Date.UTC(yy, mm, 0)).getUTCDate(), off = (new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay() + 6) % 7;
+    let h = ['L','M','M','J','V','S','D'].map(t => `<div class="ical-h">${t}</div>`).join('');
+    for(let k = 0; k < off; k++) h += '<div></div>';
+    for(let d = 1; d <= nDias; d++){
+      const iso = `${yy}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dow = (off + d - 1) % 7, finde = dow >= 5;
+      const enRango = iso >= ini && iso <= fin, mapa = porDia[iso], hay = !!mapa, esOp = inspOpsFechas.has(iso);
+      let cl = 'ical-d';
+      if(!enRango) cl += ' fuera'; else if(esOp) cl += ' op'; else if(finde) cl += ' finde'; else if(!hay && verSin){ cl += ' sin'; habilesSin++; }
+      if(hay) cl += ' hay'; if(iso === inspDiaFiltro) cl += ' sel';
+      const circ = hay ? [...mapa.entries()].map(([id, n]) => `<span class="ical-i ${itoSel && itoSel !== id ? 'tenue' : ''}" style="background:${colorDe[n]}" title="${escHtml(n)}">${escHtml(inicialesItoWeb(n))}</span>`).join('') : '';
+      h += `<div class="${cl}" ${hay ? `data-dia="${iso}"` : ''} title="${esOp ? 'Día con operativo' : ''}">${d}${esOp ? ' ⛑' : ''}<div class="ical-c">${circ}</div></div>`;
+    }
+    return `<div class="ical-mes">${MES[mm - 1]} ${yy}</div><div class="ical">${h}</div>`;
+  }).join('');
+  const leyenda = nombres.map(n => `<span><span class="ical-i" style="background:${colorDe[n]}">${escHtml(inicialesItoWeb(n))}</span>${escHtml(n)}</span>`).join('');
+  return `<div class="ana-tit" style="margin-top:4px;">Calendario de inspecciones</div>
+    <div class="hint">${verSin ? `${habilesSin} día${habilesSin === 1 ? '' : 's'} hábil${habilesSin === 1 ? '' : 'es'} sin inspección registrada (puede incluir feriados). ` : ''}Cada círculo es un ITO que inspeccionó esa noche. Toca un día para ver solo sus inspecciones.${meses.length > mostrar.length ? ' Se muestran los últimos 4 meses del rango.' : ''}</div>
+    ${bloques}
+    <div class="ical-leg">${verSin ? '<span><b style="background:#fde8cd"></b>Día hábil sin inspección</span>' : ''}<span><b style="background:#ecf0ed"></b>Fin de semana</span><span><b style="background:#fff6d6"></b>⛑ Día con operativo</span></div>
+    <div class="ical-ito">${leyenda}</div>
+    ${inspDiaFiltro ? `<div class="ical-chip" data-quitar-dia="1">Mostrando solo el ${escHtml(inspDiaFiltro.slice(8, 10) + '-' + inspDiaFiltro.slice(5, 7))} · quitar ✕</div>` : ''}`;
+}
+
+function enlazarCalendarioInsp(content){
+  content.querySelectorAll('.ical-d[data-dia]').forEach(el => el.onclick = () => {
+    inspDiaFiltro = (inspDiaFiltro === el.dataset.dia) ? '' : el.dataset.dia;
+    renderListadoInspecciones();
+  });
+  const q = content.querySelector('[data-quitar-dia]'); if(q) q.onclick = () => { inspDiaFiltro = ''; renderListadoInspecciones(); };
+}
 function renderListadoInspecciones(){
   const content = document.getElementById('statsContent');
   const itoSel = document.getElementById('inspItoSelect').value;
-  const filas = inspeccionesCache.filter(i => (!itoSel || i.ito_id === itoSel) && pasaFiltroInsp(i));
+  const filas = inspeccionesCache.filter(i => (!itoSel || i.ito_id === itoSel) && pasaFiltroInsp(i) && (!inspDiaFiltro || inspFechaDe(i) === inspDiaFiltro));
+  const calHtml = calendarioInspeccionesHtml(inspeccionesCache, itoSel);
   if(!filas.length){
-    const conFiltros = itoSel || FILTRO_INSP.res !== 'todas' || FILTRO_INSP.est.size;
-    content.innerHTML = `<div class="empty-state">${conFiltros ? 'Ninguna inspección cumple los filtros elegidos en este rango de fechas.' : 'No hay inspecciones registradas en este rango de fechas.'}</div>`;
+    const conFiltros = itoSel || inspDiaFiltro || FILTRO_INSP.res !== 'todas' || FILTRO_INSP.est.size;
+    content.innerHTML = calHtml + `<div class="empty-state">${conFiltros ? 'Ninguna inspección cumple los filtros elegidos en este rango de fechas.' : 'No hay inspecciones registradas en este rango de fechas.'}</div>`;
+    enlazarCalendarioInsp(content);
     return;
   }
   const totalFallas = filas.reduce((s, i) => s + (i.fallas || 0), 0);
@@ -7085,6 +7180,7 @@ function renderListadoInspecciones(){
         kpiHtml(pctKpi(reps, totalFallas) + '%', 'Reparadas', `${reps} de ${totalFallas}`, true)
       ) + `<div class="hint" style="margin-bottom:8px;">ITOs con inspección: <b>${itos}</b></div>`;
     })()}
+    ${calHtml}
     <div class="hint" style="margin-bottom:8px;">${inspeccionesModoRecientes ? 'Mostrando las últimas 6 inspecciones. Elige un rango de fechas para ver más.' : 'Inspecciones del rango elegido.'} Haz clic en una para ver el detalle y ubicarla en el mapa.</div>
     ${filas.map(i => `
       <div class="insp-card ${i.inspeccion_id === inspeccionSeleccionadaId ? 'sel' : ''}" data-id="${escHtml(i.inspeccion_id)}">
@@ -7096,6 +7192,7 @@ function renderListadoInspecciones(){
       </div>`).join('')}
   `;
   content.innerHTML = html;
+  enlazarCalendarioInsp(content);
   content.querySelectorAll('.insp-card').forEach(card => {
     card.onclick = () => abrirDetalleInspeccion(card.dataset.id);
   });
