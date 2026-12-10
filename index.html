@@ -8452,20 +8452,14 @@ function cargarImagenTile(url){
   });
 }
 
-// CARTO primero (mosaicos de OpenStreetMap, sin bloqueos); OpenStreetMap solo como último recurso.
-// El servidor de OpenStreetMap devuelve mosaicos con la leyenda "API KEY REQUIRED" cuando bloquea las descargas masivas,
-// y esos mosaicos llegan como imagen válida, así que nunca activan el respaldo: por eso va al final.
+// Solo OpenStreetMap, con reintentos espaciados. Los mosaicos de CARTO NO sirven: sin clave devuelven imágenes con la leyenda
+// "API KEY REQUIRED" (llegan como imagen válida, así que tampoco activan ningún respaldo).
 async function cargarTileConRespaldo(z, x, y){
-  const urls = [
-    `https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
-    `https://b.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
-    `https://c.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
-    `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
-  ];
-  for(let i = 0; i < urls.length; i++){
-    const img = await cargarImagenTile(urls[i]);
+  const url = `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  for(let i = 0; i < 5; i++){
+    const img = await cargarImagenTile(url);
     if(img) return img;
-    await new Promise(r => setTimeout(r, 300 * (i + 1)));
+    await new Promise(r => setTimeout(r, 600 * (i + 1)));
   }
   return null;
 }
@@ -8529,7 +8523,7 @@ async function renderMapaCanvas(items, opciones = {}){
   }
   // Pocas descargas a la vez (OpenStreetMap rechaza ráfagas grandes y el mapa quedaba sin fondo)
   const cola = tareas.slice();
-  await Promise.all(Array.from({length: 6}, async () => { while(cola.length) await cola.shift()(); }));
+  await Promise.all(Array.from({length: 3}, async () => { while(cola.length) await cola.shift()(); }));
   if(tilesFallidos) console.warn('Mosaicos del mapa sin descargar:', tilesFallidos, 'de', tareas.length);
   // Mismo aspecto "suave" del mapa de la app: gris y clarito, para que resalten las fallas
   try{
@@ -8572,7 +8566,7 @@ async function renderMapaCanvas(items, opciones = {}){
   if(opciones.dibujar){
     opciones.dibujar(ctx, P);
     ctx.font = '15px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-    const atr1 = '© OpenStreetMap contributors © CARTO', tw2 = ctx.measureText(atr1).width;
+    const atr1 = '© OpenStreetMap contributors', tw2 = ctx.measureText(atr1).width;
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(W - tw2 - 16, H - 26, tw2 + 16, 26);
     ctx.fillStyle = '#333333'; ctx.fillText(atr1, W - 8, H - 5);
     return canvas;
@@ -8592,7 +8586,7 @@ async function renderMapaCanvas(items, opciones = {}){
     });
     ctx.restore();
     ctx.font = '15px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-    const atr0 = '© OpenStreetMap contributors © CARTO', tw1 = ctx.measureText(atr0).width;
+    const atr0 = '© OpenStreetMap contributors', tw1 = ctx.measureText(atr0).width;
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(W - tw1 - 16, H - 26, tw1 + 16, 26);
     ctx.fillStyle = '#333333'; ctx.fillText(atr0, W - 8, H - 5);
     return canvas;
@@ -8673,7 +8667,7 @@ async function renderMapaCanvas(items, opciones = {}){
       ctx.fillStyle = it.color; ctx.fill(); ctx.lineWidth = opciones.radio ? 2 : 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
     });
     ctx.font = '15px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-    const atr = '© OpenStreetMap contributors © CARTO', tw0 = ctx.measureText(atr).width;
+    const atr = '© OpenStreetMap contributors', tw0 = ctx.measureText(atr).width;
     ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(W - tw0 - 16, H - 26, tw0 + 16, 26);
     ctx.fillStyle = '#333333'; ctx.fillText(atr, W - 8, H - 5);
     return canvas;
@@ -8744,7 +8738,7 @@ async function renderMapaCanvas(items, opciones = {}){
   // 3) círculos numerados
   marcas.forEach(m => circulo(m.x, m.y, m.color, m.label));
   ctx.font = '15px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-  const attrib = '© OpenStreetMap contributors © CARTO';
+  const attrib = '© OpenStreetMap contributors';
   const tw = ctx.measureText(attrib).width;
   ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(W - tw - 16, H - 26, tw + 16, 26);
   ctx.fillStyle = '#333333'; ctx.fillText(attrib, W - 8, H - 5);
