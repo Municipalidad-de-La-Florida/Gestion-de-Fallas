@@ -1257,6 +1257,7 @@ window.addEventListener('load', function(){
         <h3>Ver estadísticas por</h3>
         <div class="toggle-row" style="margin-bottom:12px; flex-wrap:wrap;">
           <button id="tabEstadoActual" class="active">Estado actual</button>
+          <button id="tabSuministro" style="display:none;">Suministro (Enel)</button>
           <button id="tabDia" style="display:none;">Día específico</button>
           <button id="tabPeriodo" style="display:none;">Día o período</button>
           <button id="tabInspecciones" style="display:none;">Inspecciones</button>
@@ -2700,6 +2701,7 @@ function pintarSuministro(){
   pintarTrafosSuministro();
   pintarAvisosSuministro();
   pintarLeyendaSuministro();
+  if(document.getElementById('tabSuministro').classList.contains('active')) renderTabSuministro();
 }
 
 // Leyenda de las fallas de distribución (Enel) + botón para mostrarlas u ocultarlas todas juntas
@@ -2802,7 +2804,7 @@ async function cargarSuministro(){
   try{ const c = await db.select('suministro_config', 'select=activo&id=eq.1'); suminActivo = !(c && c[0] && c[0].activo === false); }catch(err){ suminActivo = true; }
   if(!suminActivo){ suminDato = null; suminTrafos = []; pintarSuministro(); return; }
   try{
-    const [e, t] = await Promise.all([ db.select('suministro_enel', 'select=*&id=eq.1'), db.select('suministro_trafos', 'select=numpos,incidencia,clientes,avisos,inicio,reposicion,lat,lon') ]);
+    const [e, t] = await Promise.all([ db.select('suministro_enel', 'select=*&id=eq.1'), db.select('suministro_trafos', 'select=numpos,incidencia,clientes,avisos,inicio,reposicion,alimentador,estado,lat,lon') ]);
     suminDato = (e && e[0]) || null; suminTrafos = t || [];
   }catch(err){ suminDato = null; suminTrafos = []; }
   suminAvisos = [];
@@ -5582,7 +5584,7 @@ function actualizarLayoutStats(){
   div.addEventListener('pointerup', soltar); div.addEventListener('pointercancel', soltar);
   div.addEventListener('dblclick', () => { poner(55); try{ localStorage.removeItem(CLAVE); }catch(e){} if(typeof map !== 'undefined' && map) map.invalidateSize(); });
 })();
-['tabEstadoActual','tabDia','tabPeriodo','tabInspecciones','tabAnalisis'].forEach(id => new MutationObserver(actualizarLayoutStats).observe(document.getElementById(id), {attributes:true, attributeFilter:['class']}));
+['tabEstadoActual','tabSuministro','tabDia','tabPeriodo','tabInspecciones','tabAnalisis'].forEach(id => new MutationObserver(actualizarLayoutStats).observe(document.getElementById(id), {attributes:true, attributeFilter:['class']}));
 function mostrarSidebarStats(){
   document.getElementById('sidebarNormal').style.display = 'none';
   document.getElementById('sidebarStats').style.display = 'flex';
@@ -5592,6 +5594,8 @@ function mostrarSidebarStats(){
   document.getElementById('tabInspecciones').style.display = tiene('estadisticas_inspecciones') ? '' : 'none';
   // El Análisis solo lo ven admin e ito2 (la base de datos también lo exige).
   document.getElementById('tabAnalisis').style.display = tiene('analisis') ? '' : 'none';
+  // Suministro (Enel): lo ve quien ve el indicador del mapa, mientras la lectura de Enel esté encendida y haya dato
+  document.getElementById('tabSuministro').style.display = (tiene('suministro_indicador') && suminActivo && suminDato) ? '' : 'none';
   if(!tiene('estadisticas') && tiene('inspecciones_todas')){
     // Quien no tiene las estadísticas pero sí las inspecciones de todos (Contratista 3): solo ve la pestaña Inspecciones
     document.getElementById('tabPeriodo').style.display = 'none';
@@ -5609,6 +5613,7 @@ function mostrarSidebarStats(){
   document.getElementById('tabEstadoActual').click();   // por defecto, cómo está todo ahora
 }
 function ocultarSidebarStats(){
+  salirTabSuministro();
   if(document.getElementById('tabInspecciones').classList.contains('active') || document.getElementById('tabAnalisis').classList.contains('active')){
     salirTabInspecciones();
     salirTabAnalisis();
@@ -6550,6 +6555,77 @@ function mostrarCapaActivas(){
   if(!map.hasLayer(fallasLayerGroup)) map.addLayer(fallasLayerGroup);
 }
 
+// ---------- PESTAÑA "SUMINISTRO (ENEL)" (dentro de Estadísticas): cortes de suministro de ahora ----------
+// Muestra lo mismo que el recuadro ⚡ del mapa, en formato de estadística. Solo estado actual (no se guarda historial).
+let tabSuminReq = 0;
+function salirTabSuministro(){
+  const tab = document.getElementById('tabSuministro');
+  if(!tab || !tab.classList.contains('active')) return;
+  tab.classList.remove('active');
+  tabSuminReq++;
+}
+function renderTabSuministro(){
+  const content = document.getElementById('statsContent');
+  const est = suminEstado();
+  if(!est || !suminDato){ content.innerHTML = '<div class="empty-state">Aún no hay datos de suministro de Enel.</div>'; return; }
+  const d = suminDato, conAv = suminPuedeAvisos();
+  const trafos = suminTrafos.slice().sort((a, b) => (b.clientes || 0) - (a.clientes || 0) || String(a.numpos).localeCompare(String(b.numpos)));
+  const cliTraf = trafos.reduce((t, x) => t + (x.clientes || 0), 0);
+  const porAlim = {};
+  trafos.forEach(t => { const k = t.alimentador || 'Sin alimentador'; const g = porAlim[k] || (porAlim[k] = {n: 0, cli: 0, av: 0}); g.n++; g.cli += (t.clientes || 0); g.av += (t.avisos || 0); });
+  const alims = Object.entries(porAlim).sort((a, b) => b[1].cli - a[1].cli || a[0].localeCompare(b[0], 'es'));
+  const pctTxt = String(est.pct).replace('.', ',');
+  const tiles = kpiGrid(
+    kpiHtml(suminNum(est.n), 'Clientes sin suministro', `${pctTxt}% de ${suminNum(d.clientes_total)} clientes`),
+    kpiHtml(trafos.length, 'Transformadores sin suministro', `${suminNum(cliTraf)} clientes en ellos`),
+    ...(conAv ? [kpiHtml(suminAvisos.length, 'Avisos de clientes', 'llamadas a Enel por corte')] : []),
+    kpiHtml(alims.length, 'Alimentadores afectados', alims.length ? `mayor: ${alims[0][0]}` : '—')
+  );
+  const filaT = (t, i) => `<tr class="sum-fila" data-i="${i}" style="cursor:pointer">
+      <td>${suminEsc(t.numpos)}</td><td>${suminEsc(t.alimentador || '—')}</td><td class="n">${suminNum(t.clientes)}</td>${conAv ? `<td class="n">${suminNum(t.avisos)}</td>` : ''}
+      <td>${suminEsc(t.inicio || '—')}</td><td>${suminEsc(t.reposicion || '—')}</td></tr>`;
+  content.innerHTML = `
+    ${est.viejo ? '<div class="hint" style="background:#fff4e0;border:1px solid #f0d19a;border-radius:8px;padding:6px 10px;margin-bottom:8px;">El dato de Enel es antiguo (más de 90 minutos).</div>' : ''}
+    ${tiles}
+    <div class="hint" style="margin:8px 0;">Fuente: Mapa de Emergencia de Enel · actualizado ${suminEsc(suminHora(d.actualizado_en))}. Es el estado de ahora; no se guarda historial.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      ${conAv ? `<button type="button" class="sum-btn" id="tsAct" style="width:auto;margin:0" ${suminActualizando ? 'disabled' : ''}>${suminActualizando ? 'Actualizando… (≈1 min)' : '↻ Actualizar datos ahora'}</button>
+      <button type="button" class="sum-btn" id="tsAv" style="width:auto;margin:0" ${suminAvisos.length ? '' : 'disabled'}>Listado de avisos</button>
+      <button type="button" class="sum-btn" id="tsPdf" style="width:auto;margin:0">Informe PDF</button>` : ''}
+    </div>
+    ${alims.length ? `<div class="ana-tit">Por alimentador</div>
+    <table class="ana-tabla"><thead><tr><th>Alimentador</th><th class="n">Transf.</th><th class="n">Clientes</th>${conAv ? '<th class="n">Avisos</th>' : ''}</tr></thead>
+    <tbody>${alims.map(([k, g]) => `<tr><td>${suminEsc(k)}</td><td class="n">${g.n}</td><td class="n">${suminNum(g.cli)}</td>${conAv ? `<td class="n">${suminNum(g.av)}</td>` : ''}</tr>`).join('')}</tbody></table>` : ''}
+    <div class="ana-tit">Transformadores sin suministro</div>
+    ${trafos.length ? `<div class="hint">Toca uno para verlo en el mapa.</div>
+    <table class="ana-tabla"><thead><tr><th>Transf.</th><th>Alimentador</th><th class="n">Clientes</th>${conAv ? '<th class="n">Avisos</th>' : ''}<th>Inicio</th><th>Reposición</th></tr></thead>
+    <tbody>${trafos.map(filaT).join('')}</tbody></table>` : '<div class="hint">Ningún transformador de La Florida figura sin suministro en este momento.</div>'}`;
+  content.querySelectorAll('.sum-fila').forEach(tr => tr.onclick = () => {
+    const t = trafos[+tr.dataset.i]; if(!t || t.lat == null) return;
+    if(!suminVer){ suminVer = true; pintarTrafosSuministro(); }
+    map.setView([t.lat, t.lon], 18);
+  });
+  const a = content.querySelector('#tsAct'); if(a) a.onclick = () => suminActualizarAhora();
+  const v = content.querySelector('#tsAv'); if(v) v.onclick = () => abrirListadoAvisos();
+  const p = content.querySelector('#tsPdf'); if(p) p.onclick = () => generarPdfSuministro(p);
+}
+document.getElementById('tabSuministro').onclick = async () => {
+  salirTabInspecciones();
+  salirTabAnalisis();
+  salirTabEstadoActual();
+  ['tabDia', 'tabPeriodo'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById('tabSuministro').classList.add('active');
+  ['selectorDia', 'selectorPeriodo', 'selectorInspecciones', 'selectorAnalisis', 'selectorEstadoActual'].forEach(id => { const el = document.getElementById(id); if(el) el.style.display = 'none'; });
+  document.getElementById('descargarPdfBtn').style.display = 'none';   // este panel tiene su propio informe PDF
+  limpiarCapaPeriodo();
+  const req = ++tabSuminReq;
+  document.getElementById('statsContent').innerHTML = '<div class="empty-state">Cargando...</div>';
+  await cargarSuministro();   // datos al día
+  if(req !== tabSuminReq) return;
+  renderTabSuministro();
+  actualizarBarraFiltrosEst();
+};
+
 // ---------- PESTAÑA "ESTADO ACTUAL" (dentro de Estadísticas): cómo están las fallas activas ahora ----------
 let estadoActualReq = 0;   // evita que una respuesta lenta pise a una más nueva
 function salirTabEstadoActual(){
@@ -6560,6 +6636,7 @@ function salirTabEstadoActual(){
   estadoActualReq++;
 }
 document.getElementById('tabEstadoActual').onclick = () => {
+  salirTabSuministro();
   salirTabInspecciones();
   salirTabAnalisis();
   ['tabDia', 'tabPeriodo'].forEach(id => document.getElementById(id).classList.remove('active'));
@@ -6741,7 +6818,7 @@ function pintarFiltrosEst(){
   bar.querySelectorAll('[data-medir]').forEach(c => c.classList.toggle('activo', c.dataset.medir === FILTROS_EST.medir));
   bar.querySelectorAll('[data-fmas]').forEach(c => c.classList.toggle('activo', c.dataset.fmas === FILTROS_EST.masivo));
   const cont = document.getElementById('filtrosEstAsignador');
-  if(veAsignadoresEst() && asignadoresEst && asignadoresEst.length){
+  if(!document.getElementById('tabSuministro').classList.contains('active') && veAsignadoresEst() && asignadoresEst && asignadoresEst.length){
     cont.style.display = 'flex';
     cont.innerHTML = '<span style="font-size:11.5px; color:var(--ink-soft); margin-right:2px;">Asignada por:</span>' +
       `<button type="button" class="chip-estado ${FILTROS_EST.asignadores.size ? '' : 'activo'}" onclick="fijarFiltroEst('asignador','__todos')">Todos</button>` +
@@ -7915,7 +7992,7 @@ document.querySelectorAll('.ana-rango-btn').forEach(b => b.onclick = () => selec
 // Al pasar a cualquier otra pestaña se sale de "Estado actual" (va después de que todas tengan su propio clic)
 ['tabDia', 'tabPeriodo', 'tabInspecciones', 'tabAnalisis'].forEach(id => {
   const el = document.getElementById(id), previo = el.onclick;
-  el.onclick = function(ev){ salirTabEstadoActual(); return previo ? previo.call(this, ev) : undefined; };
+  el.onclick = function(ev){ salirTabEstadoActual(); salirTabSuministro(); return previo ? previo.call(this, ev) : undefined; };
 });
 // "Estado actual" también actualiza qué filtros se muestran
 { const el = document.getElementById('tabEstadoActual'), previo = el.onclick; el.onclick = function(ev){ const r = previo.call(this, ev); actualizarBarraFiltrosEst(); return r; }; }
