@@ -387,6 +387,11 @@ window.addEventListener('load', function(){
   .mapa-suave{filter: grayscale(1) contrast(.82) brightness(1.1);}
   .ana-crit:hover{border-color:var(--primary-light); background:#f7f8f7;}
   #selectorInspecciones input[type=date], #selectorInspecciones select{border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12.5px; background:#fff; font-family:inherit;}
+  /* Aura morada de los puntos y circuitos con historial (modo historial) */
+  .hist-aura{position:relative;}
+  .hist-aura::before{content:'';position:absolute;left:-8px;top:-8px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,rgba(168,85,247,.85) 0%,rgba(124,58,237,.45) 50%,rgba(124,58,237,0) 72%);pointer-events:none;}
+  .hist-aura svg{position:relative;}
+  path.hist-aura-lin{filter:drop-shadow(0 0 3px #a855f7) drop-shadow(0 0 6px #7c3aed);}
   /* Calendario de la pestaña Inspecciones (mismo aspecto que el del informe) */
   .ical-mes{font-weight:800; color:var(--primary); font-size:13px; margin:12px 0 5px;}
   .ical{display:grid; grid-template-columns:repeat(7,1fr); gap:3px;}
@@ -3218,9 +3223,28 @@ function pintarCortesWeb(){
 function estiloCircuito(f){
   const p = f && f.properties || {};
   // El circuito cortado lo dibuja aparte capaCortesWeb (una sola línea animada); si también se animara aquí, las dos líneas desfasadas taparían los espacios
-  return {color:'#8a9a90', weight:2.5, opacity:0.85, className: ''};
+  return {color:'#8a9a90', weight:2.5, opacity:0.85, className: (modoHistorial && histGids.lin.has(p.gid)) ? 'hist-aura-lin' : ''};
 }
-function iconoPuntoWeb(f){ return clienteCorte(f.properties.n_cliente, null) ? iconoParaPunto(f.properties.simb_poste, '#0b3de0', '#061f8a') : iconoParaPunto(f.properties.simb_poste, '#5b7a68', '#3d5548'); }
+function iconoPuntoWeb(f){
+  const ic = clienteCorte(f.properties.n_cliente, null) ? iconoParaPunto(f.properties.simb_poste, '#0b3de0', '#061f8a') : iconoParaPunto(f.properties.simb_poste, '#5b7a68', '#3d5548');
+  if(modoHistorial && histGids.pto.has(f.properties.gid)) ic.options.className = 'hist-aura';   // aura morada: el punto tiene historial
+  return ic;
+}
+// Puntos y circuitos que tienen historial de fallas (se piden una vez al activar el modo historial)
+const histGids = {pto: new Set(), lin: new Set(), cargado: false, cargando: false};
+async function cargarHistGids(){
+  if(histGids.cargado || histGids.cargando) return;
+  histGids.cargando = true;
+  try{
+    const r = await db.rpc('historial_gids', {});
+    histGids.pto = new Set((r && r.puntos) || []); histGids.lin = new Set((r && r.circuitos) || []);
+    histGids.cargado = true;
+  }catch(e){ console.warn('No se pudo cargar qué puntos tienen historial:', e); }
+  histGids.cargando = false;
+}
+function aplicarAuraHistorial(){
+  try{ redibujarPuntos(); if(layerCircuitos) layerCircuitos.setStyle(estiloCircuito); }catch(e){}
+}
 // ===== Cuaderno en el mapa (solo administrador): puntos y circuitos anotados, en morado =====
 let cqMapaVer = false, cqMapaCtl = null, cqMapaLayer = null, cqMapaBusy = false;
 try { cqMapaVer = localStorage.getItem('fa_cq_mapa') === '1'; } catch (e) { cqMapaVer = false; }
@@ -5638,6 +5662,8 @@ document.getElementById('historialModoBtn').onclick = () => {
     ? 'Modo historial ACTIVO — clic en un punto o circuito (clic aquí de nuevo para salir)'
     : 'Modo historial: clic en un punto o circuito para ver su historial';
   renderFallasDesdeCache();
+  aplicarAuraHistorial();   // sin datos aún, no pinta nada; se vuelve a pintar al llegar
+  if(modoHistorial) cargarHistGids().then(aplicarAuraHistorial);
 };
 document.getElementById('closeTodasBtn').onclick = () => cerrarModalTodas();
 document.getElementById('toggleExportBtn').onclick = () => {
