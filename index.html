@@ -12386,17 +12386,26 @@ async function rqDeudaMontar(r){
     if(rqEl('rqDeu') !== z) return;
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
       ${ds.map(d => d.pendiente ? (esAdmin ? stkFilaEntregar(d, false) : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> · debo <b>${d.cantidad}</b>, entregado ${d.entregado}, <b style="color:#8a5200">pendiente ${d.pendiente}</b></span></div>`) + (puedeEditar && !d.entregado ? `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : '') : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
-      ${puedeEditar ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDeuArt">${stkOpcionesArticulo(true, delPunto[0] || null, delPunto)}</select><input type="number" id="rqDeuCant" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
+      ${puedeEditar ? `<div id="rqDeuLs" style="margin-top:8px;"></div><div class="stk-lin"><button type="button" class="rq-btn" id="rqDeuMas">＋ Otro elemento (luminaria o gancho)</button><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">Equipo adicional que se debe suministrar. No es stock: solo lleva la cuenta de lo pendiente y lo entregado.</div>` : ''}</div>`;
     const rec = async () => { await rqDeudaMontar(r); stkRecargaSilenciosa(); };
     stkEnlazarEntregar(z, rec);
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rec(); }catch(e){ alert(e.message); } });
+    const L = z.querySelector('#rqDeuLs');
+    if(L){
+      const fila = () => `<div class="stk-lin rq-dl" style="margin:0 0 4px;"><select>${stkOpcionesArticulo(true, delPunto[0] || null, delPunto)}</select><input type="number" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn" data-x="1" style="padding:2px 8px;">✕</button></div>`;
+      const enl = () => L.querySelectorAll('button[data-x]').forEach(x => x.onclick = () => { if(L.children.length > 1) x.parentElement.remove(); });
+      L.innerHTML = fila(); enl();
+      z.querySelector('#rqDeuMas').onclick = () => { L.insertAdjacentHTML('beforeend', fila()); enl(); };
+    }
     const add = z.querySelector('#rqDeuAdd');
     if(add) add.onclick = async () => {
-      const id = z.querySelector('#rqDeuArt').value, q = parseInt(z.querySelector('#rqDeuCant').value, 10), ya = (ds.find(d => d.articulo_id === id) || {}).cantidad || 0, err = z.querySelector('#rqDeuErr');
-      if(!id || !(q >= 1)){ err.textContent = 'Elige el modelo y la cantidad.'; return; }
+      const err = z.querySelector('#rqDeuErr');
+      const items = [...L.querySelectorAll('.rq-dl')].map(l => ({id: l.querySelector('select').value, q: parseInt(l.querySelector('input').value, 10)}));
+      if(items.some(i => !i.id || !(i.q >= 1))){ err.textContent = 'Elige el modelo y la cantidad en cada línea.'; return; }
+      const ag = {}; items.forEach(i => { ag[i.id] = (ag[i.id] || 0) + i.q; });
       add.disabled = true;
-      try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: id, p_cantidad: ya + q}); await rec(); }
+      try{ for(const id of Object.keys(ag)){ const ya = (ds.find(d => d.articulo_id === id) || {}).cantidad || 0; await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: id, p_cantidad: ya + ag[id]}); } await rec(); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
   }catch(e){ if(rqEl('rqDeu') === z){ z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b><div class="rq-sub">No se pudo cargar (${escHtml(e.message || 'sin conexión')}). <a id="rqDeuRe">Reintentar</a></div></div>`; z.querySelector('#rqDeuRe').onclick = () => rqDeudaMontar(r); } }
