@@ -12161,16 +12161,23 @@ async function rqDeclMontar(r){
       ${stkAdmin() && pend.length ? pend.map(d => stkFilaValidar(d, false)).join('') : pend.map(d => `<div class="stk-lin"><span>${STK_TIPO[d.tipo]}: <b>${escHtml(d.nombre)}</b> × ${d.cantidad}${d.nota ? ' · ' + escHtml(d.nota) : ''} <span style="color:#8a82a0">· ${escHtml(d.por || '—')}</span></span>${pill(d)}<button type="button" class="rq-btn" data-del="${d.articulo_id}|${d.tipo}" style="padding:2px 8px;">✕</button></div>`).join('')}
       ${hist.map(d => `<div class="stk-lin"><span>${STK_TIPO[d.tipo]}: <b>${escHtml(d.nombre)}</b> × ${d.cantidad}${d.nota ? ' · ' + escHtml(d.nota) : ''}</span>${pill(d)}</div>`).join('')}
       ${!ds.length ? '<div class="rq-sub">Nada declarado todavía.</div>' : ''}
-      ${puede ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDecTipo"><option value="retiro" ${r.tipo === 'retiro' ? 'selected' : ''}>Retiré</option><option value="instalacion" ${r.tipo !== 'retiro' ? 'selected' : ''}>Instalé (cantidad real)</option></select><select id="rqDecArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqDecCant" value="1" min="1" step="1" style="width:64px"><input type="text" id="rqDecNota" maxlength="120" placeholder="Nota (opcional)" style="flex:1;min-width:110px"><button type="button" class="rq-btn rq-p" id="rqDecAdd">Declarar</button><span class="rq-err" id="rqDecErr"></span></div>
-      <div class="rq-sub">El administrador lo valida antes de que afecte la bodega.</div>` : ''}</div>`;
+      ${puede ? `<div class="stk-lin" style="margin-top:8px;align-items:flex-start;"><select id="rqDecTipo"><option value="retiro" ${r.tipo === 'retiro' ? 'selected' : ''}>Retiré</option><option value="instalacion" ${r.tipo !== 'retiro' ? 'selected' : ''}>Instalé (cantidad real)</option></select><div id="rqDecLs" style="flex:1;min-width:230px;"></div></div>
+      <div class="stk-lin"><button type="button" class="rq-btn" id="rqDecMas">＋ Otro elemento (luminaria o gancho)</button><input type="text" id="rqDecNota" maxlength="120" placeholder="Nota (opcional)" style="flex:1;min-width:110px"><button type="button" class="rq-btn rq-p" id="rqDecAdd">Declarar</button><span class="rq-err" id="rqDecErr"></span></div>
+      <div class="rq-sub">El administrador lo valida antes de que afecte la bodega.${STK.datos.some(x => x.categoria === 'gancho' && x.activo) ? '' : ' Aún no hay ganchos cargados: el administrador los crea en 📦 Stock.'}</div>` : ''}</div>`;
     stkEnlazarValidar(z, async () => { await rqDeclMontar(r); if(rqEl('rqMat')) rqMaterialMontar(r); });
     z.querySelectorAll('button[data-del]').forEach(b => b.onclick = async () => { const [a, t] = b.dataset.del.split('|'); try{ await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: a, p_tipo: t, p_cantidad: 0, p_nota: null}); await rqDeclMontar(r); }catch(e){ alert(e.message); } });
+    const L = z.querySelector('#rqDecLs');
+    const fila = () => `<div class="stk-lin rq-dl" style="margin:0 0 4px;"><select>${stkOpcionesArticulo(true, null)}</select><input type="number" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn" data-x="1" style="padding:2px 8px;">✕</button></div>`;
+    const enl = () => L.querySelectorAll('button[data-x]').forEach(x => x.onclick = () => { if(L.children.length > 1) x.parentElement.remove(); });
+    if(L){ L.innerHTML = fila(); enl(); z.querySelector('#rqDecMas').onclick = () => { L.insertAdjacentHTML('beforeend', fila()); enl(); }; }
     const add = z.querySelector('#rqDecAdd');
     if(add) add.onclick = async () => {
-      const id = z.querySelector('#rqDecArt').value, q = parseInt(z.querySelector('#rqDecCant').value, 10), err = z.querySelector('#rqDecErr');
-      if(!id || !(q >= 1)){ err.textContent = 'Elige el artículo y la cantidad.'; return; }
+      const err = z.querySelector('#rqDecErr'), tipo = z.querySelector('#rqDecTipo').value, nota = z.querySelector('#rqDecNota').value.trim() || null;
+      const items = [...L.querySelectorAll('.rq-dl')].map(l => ({id: l.querySelector('select').value, q: parseInt(l.querySelector('input').value, 10)}));
+      if(items.some(i => !i.id || !(i.q >= 1))){ err.textContent = 'Elige el artículo y la cantidad en cada línea.'; return; }
+      const ag = {}; items.forEach(i => { ag[i.id] = (ag[i.id] || 0) + i.q; });
       add.disabled = true;
-      try{ await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: z.querySelector('#rqDecTipo').value, p_cantidad: q, p_nota: z.querySelector('#rqDecNota').value.trim() || null}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); }
+      try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
   }catch(e){ z.innerHTML = ''; }
