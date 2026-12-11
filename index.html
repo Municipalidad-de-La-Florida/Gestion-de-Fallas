@@ -12084,11 +12084,8 @@ async function stkVerMovimientos(id, sinScroll){
 // Luminarias que tiene hoy el punto (llave) al que está ligado el requerimiento, para ofrecerlas primero
 async function stkLumsDelPunto(r){
   if(!r.ref_punto_gid) return [];
-  try{
-    const p = await db.select('puntos_luminarios', 'select=llave&gid=eq.' + encodeURIComponent(r.ref_punto_gid));
-    const llave = p && p[0] ? p[0].llave : null; if(llave == null) return [];
-    return (await db.select('luminarias', 'select=modelo,potencia,contrato&llave=eq.' + encodeURIComponent(llave))) || [];
-  }catch(e){ return []; }
+  try{ return ((await db.rpc('luminarias_punto', {p_gid: r.ref_punto_gid})) || []).filter(l => l.modelo && l.modelo !== 'Sin modelo'); }
+  catch(e){ return []; }
 }
 function stkCoincide(l){
   const con = /enel/i.test(l.contrato || '') ? 'Enel X' : /elecnor/i.test(l.contrato || '') ? 'Elecnor' : 'Municipal';
