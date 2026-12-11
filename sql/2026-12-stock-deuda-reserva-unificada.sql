@@ -1,0 +1,2 @@
+-- req_deuda_set ahora reserva sola (stock_reservas) en requerimientos de instalacion/luminaria/otro y marca la deuda desde_reserva.
+-- Aplicada como migración stock_deuda_reserva_unificada.
