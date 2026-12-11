@@ -830,12 +830,12 @@ window.addEventListener('load', function(){
   .stk-pill{ display:inline-block; border-radius:10px; padding:1px 8px; font-size:11.5px; font-weight:700; background:#e9e4f6; color:#4a3a8c; } .stk-pill.elecnor{ background:#dbe9fb; color:#1b4f8f; } .stk-pill.enelx{ background:#ffe9c9; color:#8a5200; } .stk-pill.municipal{ background:#e1f1e6; color:#1f6b3f; }
   .stk-disp{ font-weight:800; font-size:15px; } .stk-neg{ color:#c1443c; } .stk-res{ color:#8a5200; font-weight:700; }
   .stk-mov div{ padding:5px 0; border-bottom:1px dashed #e5dff2; font-size:12.5px; color:#4b4263; } .stk-mov b.p{ color:#1f6b3f; } .stk-mov b.m{ color:#c1443c; }
-  .stk-split{ display:grid; grid-template-columns:minmax(260px,1fr) 1.15fr; gap:12px; align-items:start; } @media(max-width:760px){ .stk-split{ grid-template-columns:1fr; } }
+  .stk-split{ display:grid; grid-template-columns:minmax(260px,1fr) 1.15fr; gap:12px; align-items:start; } @media(min-width:761px){ #stkRL, #stkRD{ max-height:calc(100vh - 250px); overflow-y:auto; overscroll-behavior:contain; padding-right:4px; } } @media(max-width:760px){ .stk-split{ grid-template-columns:1fr; } }
   .stk-rc{ background:#fff; border:2px solid #e3dcf3; border-left:7px solid #b9aedb; border-radius:10px; padding:8px 10px; margin-bottom:7px; cursor:pointer; } .stk-rc.sel{ box-shadow:0 0 0 3px #5b3fa833; }
   .stk-rc.ok{ background:#e9f6ee; border-color:#bfe2cc; border-left-color:#2e9b5b; } .stk-rc.dif{ background:#fff6e0; border-color:#f0d99a; border-left-color:#e0a21a; } .stk-rc.nada{ background:#f3f3f3; border-color:#e4e4e4; border-left-color:#bbb; }
   .stk-rct{ display:flex; gap:8px; align-items:center; } .stk-tag{ font-size:11px; border-radius:99px; padding:2px 8px; font-weight:600; white-space:nowrap; }
   .t-ok{ background:#cdecd8; color:#17653a; } .t-dif{ background:#fbe5ad; color:#85560a; } .t-pen{ background:#ece7f8; color:#5b3fa8; } .t-nada{ background:#e8e8e8; color:#777; }
-  .stk-pn{ background:#fff; border:1px solid #e3dcf3; border-radius:12px; padding:12px; position:sticky; top:0; } .stk-dif{ background:#fff6e0; border:1px solid #f0d99a; border-radius:8px; padding:7px 9px; font-size:12.5px; margin-top:8px; }
+  .stk-pn{ background:#fff; border:1px solid #e3dcf3; border-radius:12px; padding:12px; } .stk-dif{ background:#fff6e0; border:1px solid #f0d99a; border-radius:8px; padding:7px 9px; font-size:12.5px; margin-top:8px; }
   .stk-leg{ display:flex; gap:10px; flex-wrap:wrap; font-size:12px; margin-bottom:8px; } .stk-leg i{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:-2px; }
   .stk-lin{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:5px 0; } .stk-lin select, .stk-lin input{ font:inherit; border:1.5px solid var(--lilb); border-radius:8px; padding:6px 8px; background:#fff; }
   .rq-seg{ display:inline-flex; background:#ebe5f7; border-radius:12px; padding:3px; margin-bottom:10px; flex-wrap:wrap; }
@@ -12003,7 +12003,7 @@ async function abrirRequerimientos(abrirId){
 
 // ===== Stock de luminarias y ganchos (lo administra el admin; lo ven todos los habilitados en requerimientos) =====
 // Bodega virtual por contrato (Elecnor, Enel X, Municipal). Disponible = en bodega − reservado en requerimientos aún no cerrados.
-const STK = {datos: [], cat: 'luminaria', con: '', det: null, contratos: [], vista: 'modelos'};
+const STK = {datos: [], cat: 'luminaria', con: '', det: null, contratos: [], vista: 'modelos', verTodos: false};
 const STK_MOT = {entrega_contratista: 'Entregada al contratista', ingreso_ito: 'Suministrada por ITO', ingreso_retiro: 'Retirada en terreno', ajuste: 'Ajuste de inventario', consumo_instalacion: 'Instalación ejecutada'};
 const stkNombre = a => a.modelo + (a.potencia ? ' ' + a.potencia + ' W' : '') + (a.medida ? ' ' + a.medida : '');
 const stkClaseCon = c => String(c || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -12039,17 +12039,21 @@ function stkPintar(){
   if(STK.vista === 'reqs'){ stkVistaReqs(b); return; }
   const cons = ['Elecnor', 'Enel X', 'Municipal'];
   const lum = STK.cat === 'luminaria';
-  const lista = STK.datos.filter(a => a.categoria === STK.cat && (!lum || !STK.con || a.contrato === STK.con));
-  const cuenta = c => STK.datos.filter(a => a.categoria === c && a.activo).length;
+  const conStock = a => STK.verTodos || a.bodega > 0 || a.reservado > 0 || a.por_validar > 0 || a.disponible !== 0;
+  const lista = STK.datos.filter(a => a.categoria === STK.cat && conStock(a) && (!lum || !STK.con || a.contrato === STK.con));
+  const ocultos = STK.datos.filter(a => a.categoria === STK.cat && !conStock(a)).length;
+  const cuenta = c => STK.datos.filter(a => a.categoria === c && a.activo && conStock(a)).length;
   b.innerHTML = stkTabsHtml() + `<div class="rq-segrow"><div class="rq-seg" id="stkCat"><button type="button" data-c="luminaria" class="${STK.cat === 'luminaria' ? 'on' : ''}">Luminarias<i>${cuenta('luminaria')}</i></button><button type="button" data-c="gancho" class="${STK.cat === 'gancho' ? 'on' : ''}">Ganchos<i>${cuenta('gancho')}</i></button></div>
       <span class="rq-grow"></span>${stkAdmin() ? '<button type="button" class="rq-btn" id="stkNuevo">＋ Nuevo modelo</button><button type="button" class="rq-btn rq-p" id="stkIng">⬇ Ingresar / ajustar</button>' : ''}</div>
     <div id="stkPend"></div>
     ${lum ? `<div class="rq-chips" style="margin-bottom:8px;"><span class="rq-tl">CONTRATO:</span>${[''].concat(cons).map(c => `<button type="button" class="rq-tf${STK.con === c ? ' on' : ''}" data-k="${escAttr(c)}">${c || 'Todos'}</button>`).join('')}</div>` : ''}
+    <label style="display:flex;gap:5px;align-items:center;font-size:12.5px;margin-bottom:6px;"><input type="checkbox" id="stkVerTodos" ${STK.verTodos ? 'checked' : ''}> Mostrar también los que no tienen stock${!STK.verTodos && ocultos ? ' (' + ocultos + ' ocultos)' : ''}</label>
     <div id="stkForm"></div>
     ${lista.length ? `<table class="stk-t"><thead><tr><th>Modelo</th><th>${STK.cat === 'luminaria' ? 'Potencia' : 'Medida'}</th>${lum ? '<th>Contrato</th>' : ''}<th class="n">En bodega</th><th class="n">Reservado*</th><th class="n">Disponible</th>${stkAdmin() ? '<th></th>' : ''}</tr></thead><tbody>${lista.map(a => `<tr class="fila${a.activo ? '' : ' off'}" data-id="${a.id}"><td><b>${escHtml(a.modelo)}</b></td><td>${STK.cat === 'luminaria' ? (a.potencia ? a.potencia + ' W' : '—') : escHtml(a.medida || '—')}</td>${lum ? `<td><span class="stk-pill ${stkClaseCon(a.contrato)}">${escHtml(a.contrato)}</span></td>` : ''}<td class="n">${a.bodega}</td><td class="n stk-res">${a.reservado || '—'}</td><td class="n"><span class="stk-disp${a.disponible < 0 ? ' stk-neg' : ''}">${a.disponible}</span>${a.por_validar ? ` <span class="stk-pill" style="background:#fff3d6;color:#8a5200" title="Retiros declarados por validar">+${a.por_validar} por validar</span>` : ''}</td>${stkAdmin() ? `<td class="n"><button type="button" class="rq-btn" data-ed="${a.id}" style="padding:3px 9px;font-size:12px;">Editar</button></td>` : ''}</tr>`).join('')}</tbody></table>
-    <div class="rq-sub" style="margin-top:6px;">* Reservado = material de requerimientos de instalación aún sin cerrar. <b>Disponible = En bodega − Reservado.</b>${stkAdmin() ? ' Toca una fila para ver sus movimientos.' : ''}</div>` : '<div class="rq-vacio">No hay artículos con este filtro. Crea uno con «＋ Nuevo modelo».</div>'}
+    <div class="rq-sub" style="margin-top:6px;">* Reservado = material de requerimientos de instalación aún sin cerrar. <b>Disponible = En bodega − Reservado.</b>${stkAdmin() ? ' Toca una fila para ver sus movimientos.' : ''}</div>` : '<div class="rq-vacio">No hay artículos con stock en este filtro. Marca «Mostrar también los que no tienen stock» para verlos todos.</div>'}
     <div id="stkMov"></div>`;
   stkEnlazarTabs(b);
+  document.getElementById('stkVerTodos').onchange = e => { STK.verTodos = e.target.checked; stkPintar(); };
   b.querySelectorAll('#stkCat button').forEach(x => x.onclick = () => { STK.cat = x.dataset.c; STK.det = null; stkPintar(); });
   b.querySelectorAll('.rq-chips button').forEach(x => x.onclick = () => { STK.con = x.dataset.k; stkPintar(); });
   if(stkAdmin()){
