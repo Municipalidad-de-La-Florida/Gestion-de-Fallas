@@ -12163,7 +12163,7 @@ async function stkPendientesMontar(){
   const z = document.getElementById('stkPend'); if(!z) return;
   try{
     const ps = await db.rpc('stock_pendientes', {});
-    z.innerHTML = ps.length ? `<div class="rq-box" style="border-color:#e0b34a;"><b>⏳ Material por validar (${ps.length})</b><div class="rq-sub">Lo declararon en terreno. Ajusta la cantidad real y valida: los retiros recién ahí entran a bodega; lo instalado corrige lo reservado/descontado.</div>${ps.map(d => stkFilaValidar(d, true)).join('')}</div>` : '';
+    z.innerHTML = ps.length ? `<div class="rq-box" style="border-color:#e0b34a;"><b>⏳ Material por validar (${ps.length})</b><div class="rq-sub">Lo declararon en terreno. Ajusta la cantidad real y valida: los retiros recién ahí entran a bodega; lo instalado corrige lo reservado/descontado.</div>${ps.map(d => stkFilaValidar(d, true, stkSinEjecutar({estado: d.req_estado}))).join('')}</div>` : '';
     stkEnlazarValidar(z, stkRefrescar);
   }catch(e){ z.innerHTML = ''; }
 }
