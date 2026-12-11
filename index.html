@@ -12244,7 +12244,7 @@ async function stkFichaCompleta(b, z, r){
   await rqVistaDetalle(r.id);
 }
 // Revisión por requerimiento: lista completa; al elegir uno se ve qué se retiró/instaló, se ajusta la bodega y se deja revisado
-STK.filtro = 'todos'; STK.ocRev = false; STK.ocNada = false; STK.ocPend = false; STK.q = ''; STK.sel = null; STK.reqs = [];
+STK.filtro = 'todos'; STK.ocRev = false; STK.ocNada = false; STK.ocPend = false; STK.orden = 'desc'; STK.q = ''; STK.sel = null; STK.reqs = [];
 function stkEstadoReq(r){
   const sinMat = !r.material.length && !r.declaraciones.length && !r.deudas.length && !r.movimientos.length;
   const pendDecl = r.declaraciones.some(d => d.estado === 'pendiente');
@@ -12278,11 +12278,13 @@ async function stkVistaReqs(b, sinCarga){
   const cuenta = f => f === 'todos' ? est.length : est.filter(([, e]) => e === f).length;
   const q = STK.q.trim().toLowerCase();
   const vis = est.filter(([r, e]) => (STK.filtro === 'todos' || e === STK.filtro) && !(STK.ocRev && e === 'ok') && !(STK.ocNada && e === 'nada') && !(STK.ocPend && ['derivado', 'asignado', 'devuelto'].includes(r.estado)) && (!q || (r.req + ' ' + (r.ubic || '')).toLowerCase().includes(q)));
+  const num = r => parseInt(String(r.req).replace(/\D/g, ''), 10) || 0;
+  vis.sort((x, y) => STK.orden === 'asc' ? num(x[0]) - num(y[0]) : num(y[0]) - num(x[0]));
   const chip = (k, t) => `<button type="button" class="rq-tf${STK.filtro === k ? ' on' : ''}" data-f="${k}">${t} · ${cuenta(k)}</button>`;
   const tipoTxt = t => (RQ_TIPOS.find(x => x[0] === t) || [0, t])[1];
   const tarjeta = ([r, e]) => `<div class="stk-rc ${e}${STK.sel === r.id ? ' sel' : ''}" data-id="${r.id}"><div class="stk-rct"><b class="stk-cod" data-ficha="${r.id}" title="Ver la ficha del requerimiento" style="text-decoration:underline;cursor:pointer;">${escHtml(r.req)}</b><span class="rq-sub">${escHtml(tipoTxt(r.tipo))} · ${escHtml(r.estado)}</span><span class="rq-grow"></span><span class="stk-tag ${STK_ETQ[e][1]}">${r.revision && r.revision.sin_movimiento ? 'Sin movimiento de stock' : STK_ETQ[e][0]}</span></div><div class="rq-sub">${escHtml(r.ubic || '')}</div><div class="rq-sub">${escHtml(stkResumenReq(r))}${r.revision ? ' · revisó ' + escHtml(r.revision.por || '—') + ' ' + new Date(r.revision.fecha).toLocaleDateString('es-CL') : ''}</div></div>`;
   b.innerHTML = `<div class="stk-split"><div class="stk-left">` + stkTabsHtml() + `<div class="stk-leg"><span><i style="background:#b9aedb"></i>Por revisar</span><span><i style="background:#e0a21a"></i>Con diferencias</span><span><i style="background:#2e9b5b"></i>Revisado</span><span><i style="background:#bbb"></i>Sin material</span></div>
-    <div class="rq-chips" style="margin-bottom:8px;">${chip('todos', 'Todos')}${chip('pen', 'Por revisar')}${chip('dif', 'Con diferencias')}${chip('ok', 'Revisados')}${chip('nada', 'Sin material')}<input type="text" id="stkBusca" placeholder="🔎 Buscar código o dirección" value="${escAttr(STK.q)}" style="margin-left:auto;min-width:170px"></div>
+    <div class="rq-chips" style="margin-bottom:8px;">${chip('todos', 'Todos')}${chip('pen', 'Por revisar')}${chip('dif', 'Con diferencias')}${chip('ok', 'Revisados')}${chip('nada', 'Sin material')} <button type="button" class="rq-tf" id="stkOrden" title="Cambiar el orden de la lista">${STK.orden === 'asc' ? '↑ Más antiguos primero' : '↓ Más nuevos primero'}</button><input type="text" id="stkBusca" placeholder="🔎 Buscar código o dirección" value="${escAttr(STK.q)}" style="margin-left:auto;min-width:170px"></div>
     <div class="stk-lin" style="font-size:12.5px;gap:14px;"><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="stkOcRev" ${STK.ocRev ? 'checked' : ''}> Ocultar revisados</label><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="stkOcNada" ${STK.ocNada ? 'checked' : ''}> Ocultar sin movimiento</label><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="stkOcPend" ${STK.ocPend ? 'checked' : ''}> Ocultar no ejecutados</label></div>
     <div id="stkRL">${vis.length ? vis.map(tarjeta).join('') : '<div class="rq-vacio">Nada con este filtro.</div>'}</div></div><div id="stkRD"></div></div>`;
   stkEnlazarTabs(b);
@@ -12290,6 +12292,7 @@ async function stkVistaReqs(b, sinCarga){
   b.querySelector('#stkOcRev').onchange = e => { STK.ocRev = e.target.checked; stkVistaReqs(b, true); };
   b.querySelector('#stkOcPend').onchange = e => { STK.ocPend = e.target.checked; stkVistaReqs(b, true); };
   b.querySelector('#stkOcNada').onchange = e => { STK.ocNada = e.target.checked; stkVistaReqs(b, true); };
+  b.querySelector('#stkOrden').onclick = () => { STK.orden = STK.orden === 'asc' ? 'desc' : 'asc'; stkVistaReqs(b, true); };
   const bu = b.querySelector('#stkBusca'); bu.oninput = () => { STK.q = bu.value; const pos = bu.selectionStart; stkVistaReqs(b, true); const n = b.querySelector('#stkBusca'); n.focus(); n.setSelectionRange(pos, pos); };
   b.querySelectorAll('.stk-cod').forEach(x => x.onclick = e => { e.stopPropagation(); STK.sel = x.dataset.ficha; STK.panel = 'ficha'; b.querySelectorAll('.stk-rc').forEach(c => c.classList.toggle('sel', c.dataset.id === STK.sel)); stkDetalleReq(b); });
   b.querySelectorAll('.stk-rc').forEach(c => c.onclick = () => { STK.sel = c.dataset.id; STK.panel = 'ficha'; b.querySelectorAll('.stk-rc').forEach(x => x.classList.toggle('sel', x === c)); stkDetalleReq(b); });
