@@ -12081,8 +12081,23 @@ async function stkVerMovimientos(id, sinScroll){
     if(!sinScroll) z.scrollIntoView({behavior: 'smooth', block: 'nearest'});
   }catch(e){ z.innerHTML = '<div class="rq-vacio">No se pudieron cargar los movimientos: ' + escHtml(e.message) + '</div>'; }
 }
-function stkOpcionesArticulo(soloActivos, sel){
-  return ['luminaria', 'gancho'].map(c => `<optgroup label="${c === 'luminaria' ? 'Luminarias' : 'Ganchos'}">${STK.datos.filter(a => a.categoria === c && (a.activo || a.id === sel || !soloActivos)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))}${a.contrato ? ' · ' + escHtml(a.contrato) : ''} (disp. ${a.disponible})</option>`).join('')}</optgroup>`).join('');
+// Luminarias que tiene hoy el punto (llave) al que está ligado el requerimiento, para ofrecerlas primero
+async function stkLumsDelPunto(r){
+  if(!r.ref_punto_gid) return [];
+  try{
+    const p = await db.select('puntos_luminarios', 'select=llave&gid=eq.' + encodeURIComponent(r.ref_punto_gid));
+    const llave = p && p[0] ? p[0].llave : null; if(llave == null) return [];
+    return (await db.select('luminarias', 'select=modelo,potencia,contrato&llave=eq.' + encodeURIComponent(llave))) || [];
+  }catch(e){ return []; }
+}
+function stkCoincide(l){
+  const con = /enel/i.test(l.contrato || '') ? 'Enel X' : /elecnor/i.test(l.contrato || '') ? 'Elecnor' : 'Municipal';
+  const mod = String(l.modelo || '').trim(), pot = parseInt(l.potencia, 10) || 0;
+  return {con, mod, pot, a: STK.datos.find(x => x.categoria === 'luminaria' && x.activo && String(x.modelo).trim().toLowerCase() === mod.toLowerCase() && (x.potencia || 0) === pot && x.contrato === con)};
+}
+function stkOpcionesArticulo(soloActivos, sel, destacados){
+  const dest = (destacados || []).map(id => STK.datos.find(a => a.id === id)).filter(Boolean);
+  return (dest.length ? `<optgroup label="💡 En este punto">${dest.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))}${a.contrato ? ' · ' + escHtml(a.contrato) : ''} (disp. ${a.disponible})</option>`).join('')}</optgroup>` : '') + ['luminaria', 'gancho'].map(c => `<optgroup label="${c === 'luminaria' ? 'Luminarias' : 'Ganchos'}">${STK.datos.filter(a => a.categoria === c && (a.activo || a.id === sel || !soloActivos)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))}${a.contrato ? ' · ' + escHtml(a.contrato) : ''} (disp. ${a.disponible})</option>`).join('')}</optgroup>`).join('');
 }
 function stkFormMovimiento(idSel){
   const z = document.getElementById('stkForm'); if(!z) return;
@@ -12159,6 +12174,9 @@ async function rqDeclMontar(r){
   try{
     await stkCargar();
     const ds = await db.rpc('req_declaraciones_listar', {p_req: r.id});
+    const lums = (await stkLumsDelPunto(r)).map(stkCoincide);
+    if(rqEl('rqDecl') !== z) return;
+    const delPunto = [...new Set(lums.filter(x => x.a).map(x => x.a.id))], faltan = lums.filter(x => !x.a);
     const puede = !cerrado || stkAdmin();
     const pill = d => d.estado === 'validado' ? `<span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Validado${d.cantidad_validada !== d.cantidad ? ' (' + d.cantidad_validada + ')' : ''}</span>` : d.estado === 'rechazado' ? '<span class="stk-pill" style="background:#fbe3e3;color:#a02525">Rechazado</span>' : '<span class="stk-pill" style="background:#fff3d6;color:#8a5200">Por validar</span>';
     const pend = ds.filter(d => d.estado === 'pendiente'), hist = ds.filter(d => d.estado !== 'pendiente');
@@ -12167,14 +12185,21 @@ async function rqDeclMontar(r){
       ${hist.map(d => `<div class="stk-lin"><span>${STK_TIPO[d.tipo]}: <b>${escHtml(d.nombre)}</b> × ${d.cantidad}${d.nota ? ' · ' + escHtml(d.nota) : ''}</span>${pill(d)}</div>`).join('')}
       ${!ds.length ? '<div class="rq-sub">Nada declarado todavía.</div>' : ''}
       ${puede ? `<div class="stk-lin" style="margin-top:8px;align-items:flex-start;"><select id="rqDecTipo"><option value="retiro" ${r.tipo === 'retiro' ? 'selected' : ''}>Retiré</option><option value="instalacion" ${r.tipo !== 'retiro' ? 'selected' : ''}>Instalé (cantidad real)</option></select><div id="rqDecLs" style="flex:1;min-width:230px;"></div></div>
+      ${faltan.map((x, i) => `<div class="rq-sub">💡 Este punto tiene <b>${escHtml(x.mod)}${x.pot ? ' ' + x.pot + ' W' : ''}</b> · ${escHtml(x.con)}, que no está en el catálogo.${stkAdmin() ? ` <a data-crear="${i}">Crear modelo</a>` : ''}</div>`).join('')}
       <div class="stk-lin"><button type="button" class="rq-btn" id="rqDecMas">＋ Otro elemento (luminaria o gancho)</button><input type="text" id="rqDecNota" maxlength="120" placeholder="Nota (opcional)" style="flex:1;min-width:110px"><button type="button" class="rq-btn rq-p" id="rqDecAdd">Declarar</button><span class="rq-err" id="rqDecErr"></span></div>
       <div class="rq-sub">El administrador lo valida antes de que afecte la bodega.${STK.datos.some(x => x.categoria === 'gancho' && x.activo) ? '' : ' Aún no hay ganchos cargados: el administrador los crea en 📦 Stock.'}</div>` : ''}</div>`;
     stkEnlazarValidar(z, async () => { await rqDeclMontar(r); if(rqEl('rqMat')) rqMaterialMontar(r); stkRecargaSilenciosa(); });
     z.querySelectorAll('button[data-del]').forEach(b => b.onclick = async () => { const [a, t] = b.dataset.del.split('|'); try{ await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: a, p_tipo: t, p_cantidad: 0, p_nota: null}); await rqDeclMontar(r); }catch(e){ alert(e.message); } });
     const L = z.querySelector('#rqDecLs');
-    const fila = () => `<div class="stk-lin rq-dl" style="margin:0 0 4px;"><select>${stkOpcionesArticulo(true, null)}</select><input type="number" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn" data-x="1" style="padding:2px 8px;">✕</button></div>`;
+    const fila = () => `<div class="stk-lin rq-dl" style="margin:0 0 4px;"><select>${stkOpcionesArticulo(true, delPunto[0] || null, delPunto)}</select><input type="number" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn" data-x="1" style="padding:2px 8px;">✕</button></div>`;
     const enl = () => L.querySelectorAll('button[data-x]').forEach(x => x.onclick = () => { if(L.children.length > 1) x.parentElement.remove(); });
     if(L){ L.innerHTML = fila(); enl(); z.querySelector('#rqDecMas').onclick = () => { L.insertAdjacentHTML('beforeend', fila()); enl(); }; }
+    z.querySelectorAll('a[data-crear]').forEach(a => a.onclick = async () => {
+      const x = faltan[+a.dataset.crear], c = x.con === 'Municipal' ? null : ((STK.contratos.find(k => k.nombre === x.con) || {}).id || null);
+      if(x.con !== 'Municipal' && !c){ alert('No se encontró el contrato ' + x.con + '.'); return; }
+      try{ await db.rpc('stock_articulo_guardar', {p_id: null, p_categoria: 'luminaria', p_modelo: x.mod, p_potencia: x.pot || null, p_medida: null, p_contrato: c, p_activo: true}); rqAviso('Modelo agregado al catálogo'); await rqDeclMontar(r); stkRecargaSilenciosa(); }
+      catch(e){ alert(e.message); }
+    });
     const add = z.querySelector('#rqDecAdd');
     if(add) add.onclick = async () => {
       const err = z.querySelector('#rqDecErr'), tipo = z.querySelector('#rqDecTipo').value, nota = z.querySelector('#rqDecNota').value.trim() || null;
@@ -12185,7 +12210,7 @@ async function rqDeclMontar(r){
       try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); stkRecargaSilenciosa(); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
-  }catch(e){ z.innerHTML = ''; }
+  }catch(e){ if(rqEl('rqDecl') === z){ z.innerHTML = `<div class="rq-box"><b>🔧 Material declarado en terreno</b><div class="rq-sub">No se pudo cargar el material (${escHtml(e.message || 'sin conexión')}). <a id="rqDecRe">Reintentar</a></div></div>`; z.querySelector('#rqDecRe').onclick = () => rqDeclMontar(r); } }
 }
 // ===== "Debo entregar": equipo que el admin debe suministrar al contratista (no es stock; solo toca la bodega si la entrega salió de ella) =====
 function stkFilaEntregar(d, conReq){
@@ -12343,6 +12368,7 @@ async function rqDeudaMontar(r){
   try{
     await stkCargar();
     const ds = (await db.rpc('req_deudas_listar', {p_req: r.id})).filter(d => !d.cancelada);
+    if(rqEl('rqDeu') !== z) return;
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
       ${ds.map(d => d.pendiente ? stkFilaEntregar(d, false) + `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
       ${!anulado ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDeuArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqDeuCant" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
@@ -12358,7 +12384,7 @@ async function rqDeudaMontar(r){
       try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: id, p_cantidad: ya + q}); await rec(); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
-  }catch(e){ z.innerHTML = ''; }
+  }catch(e){ if(rqEl('rqDeu') === z){ z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b><div class="rq-sub">No se pudo cargar (${escHtml(e.message || 'sin conexión')}). <a id="rqDeuRe">Reintentar</a></div></div>`; z.querySelector('#rqDeuRe').onclick = () => rqDeudaMontar(r); } }
 }
 // Material de un requerimiento de instalación: se reserva ahora y se descuenta al cerrarlo
 async function rqMaterialMontar(r){
