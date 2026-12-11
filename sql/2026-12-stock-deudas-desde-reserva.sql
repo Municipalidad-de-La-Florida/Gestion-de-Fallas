@@ -1,0 +1,2 @@
+-- req_deudas_listar ahora incluye 'desde_reserva' (aplicada como migración req_deudas_listar_desde_reserva).
+-- Cambio respecto a la versión anterior: se agrega la clave 'desde_reserva', d.desde_reserva, al jsonb de cada deuda.
