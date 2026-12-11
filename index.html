@@ -12159,6 +12159,7 @@ async function rqDeclMontar(r){
   try{
     await stkCargar();
     const ds = await db.rpc('req_declaraciones_listar', {p_req: r.id});
+    if(rqEl('rqDecl') !== z) return;
     const puede = !cerrado || stkAdmin();
     const pill = d => d.estado === 'validado' ? `<span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Validado${d.cantidad_validada !== d.cantidad ? ' (' + d.cantidad_validada + ')' : ''}</span>` : d.estado === 'rechazado' ? '<span class="stk-pill" style="background:#fbe3e3;color:#a02525">Rechazado</span>' : '<span class="stk-pill" style="background:#fff3d6;color:#8a5200">Por validar</span>';
     const pend = ds.filter(d => d.estado === 'pendiente'), hist = ds.filter(d => d.estado !== 'pendiente');
@@ -12185,7 +12186,7 @@ async function rqDeclMontar(r){
       try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); stkRecargaSilenciosa(); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
-  }catch(e){ z.innerHTML = ''; }
+  }catch(e){ if(rqEl('rqDecl') === z){ z.innerHTML = `<div class="rq-box"><b>🔧 Material declarado en terreno</b><div class="rq-sub">No se pudo cargar el material (${escHtml(e.message || 'sin conexión')}). <a id="rqDecRe">Reintentar</a></div></div>`; z.querySelector('#rqDecRe').onclick = () => rqDeclMontar(r); } }
 }
 // ===== "Debo entregar": equipo que el admin debe suministrar al contratista (no es stock; solo toca la bodega si la entrega salió de ella) =====
 function stkFilaEntregar(d, conReq){
@@ -12343,6 +12344,7 @@ async function rqDeudaMontar(r){
   try{
     await stkCargar();
     const ds = (await db.rpc('req_deudas_listar', {p_req: r.id})).filter(d => !d.cancelada);
+    if(rqEl('rqDeu') !== z) return;
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
       ${ds.map(d => d.pendiente ? stkFilaEntregar(d, false) + `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
       ${!anulado ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDeuArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqDeuCant" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
@@ -12358,7 +12360,7 @@ async function rqDeudaMontar(r){
       try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: id, p_cantidad: ya + q}); await rec(); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
-  }catch(e){ z.innerHTML = ''; }
+  }catch(e){ if(rqEl('rqDeu') === z){ z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b><div class="rq-sub">No se pudo cargar (${escHtml(e.message || 'sin conexión')}). <a id="rqDeuRe">Reintentar</a></div></div>`; z.querySelector('#rqDeuRe').onclick = () => rqDeudaMontar(r); } }
 }
 // Material de un requerimiento de instalación: se reserva ahora y se descuenta al cerrarlo
 async function rqMaterialMontar(r){
