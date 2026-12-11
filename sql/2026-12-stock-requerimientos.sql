@@ -1,6 +1,6 @@
 -- Stock de luminarias y ganchos para Requerimientos (solo administrador).
 -- Tablas: stock_articulos (catálogo), stock_movimientos (libro de movimientos: el stock es la suma), stock_reservas (material de cada requerimiento).
--- contrato_id NULL = "Municipal". Disponible = en bodega − reservado. Sin stock mínimo.
+-- contrato_id NULL = "Municipal" (solo luminarias; los ganchos no llevan contrato). Disponible = en bodega − reservado. Sin stock mínimo.
 -- Reservado al planificar la instalación → al cerrar el requerimiento pasa a consumo (movimiento negativo); al anularlo se libera.
 
 create table if not exists public.stock_articulos (
@@ -11,7 +11,8 @@ create table if not exists public.stock_articulos (
   medida text,
   contrato_id uuid references public.contratos(id),
   activo boolean not null default true,
-  creado_en timestamptz not null default now()
+  creado_en timestamptz not null default now(),
+  check (categoria <> 'gancho' or contrato_id is null)   -- los ganchos no se separan por contrato
 );
 create unique index if not exists stock_articulos_uq on public.stock_articulos
   (categoria, lower(btrim(modelo)), coalesce(potencia, 0), coalesce(lower(btrim(medida)), ''), coalesce(contrato_id, '00000000-0000-0000-0000-000000000000'::uuid));
@@ -60,7 +61,7 @@ begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', a.id, 'categoria', a.categoria, 'modelo', a.modelo, 'potencia', a.potencia, 'medida', a.medida, 'activo', a.activo,
-      'contrato_id', a.contrato_id, 'contrato', coalesce(c.nombre, 'Municipal'),
+      'contrato_id', a.contrato_id, 'contrato', case when a.categoria = 'gancho' then null else coalesce(c.nombre, 'Municipal') end,
       'bodega', coalesce(m.s, 0), 'reservado', coalesce(r.s, 0), 'disponible', coalesce(m.s, 0) - coalesce(r.s, 0)
     ) order by a.categoria, coalesce(c.nombre, 'Municipal'), a.modelo, a.potencia nulls first, a.medida)
     from public.stock_articulos a
@@ -77,6 +78,7 @@ begin
   perform public._stock_admin();
   if p_categoria not in ('luminaria', 'gancho') then raise exception 'Categoría no válida'; end if;
   if nullif(btrim(coalesce(p_modelo, '')), '') is null then raise exception 'Escribe el modelo'; end if;
+  if p_categoria = 'gancho' then p_contrato := null; end if;
   begin
     if p_id is null then
       insert into public.stock_articulos (categoria, modelo, potencia, medida, contrato_id, activo)
@@ -116,7 +118,7 @@ create or replace function public.req_material_listar(p_req uuid) returns jsonb 
 begin
   perform public._stock_admin();
   return coalesce((select jsonb_agg(jsonb_build_object('articulo_id', a.id, 'nombre', public._stock_nombre(a), 'categoria', a.categoria,
-      'contrato', coalesce(c.nombre, 'Municipal'), 'cantidad', s.cantidad, 'estado', s.estado) order by a.categoria, public._stock_nombre(a))
+      'contrato', case when a.categoria = 'gancho' then null else coalesce(c.nombre, 'Municipal') end, 'cantidad', s.cantidad, 'estado', s.estado) order by a.categoria, public._stock_nombre(a))
     from public.stock_reservas s join public.stock_articulos a on a.id = s.articulo_id left join public.contratos c on c.id = a.contrato_id
     where s.requerimiento_id = p_req and s.estado <> 'liberado'), '[]'::jsonb);
 end $$;

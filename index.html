@@ -12022,13 +12022,14 @@ async function stkRefrescar(){
 function stkPintar(){
   const b = document.getElementById('stkBody'); if(!b) return;
   const cons = ['Elecnor', 'Enel X', 'Municipal'];
-  const lista = STK.datos.filter(a => a.categoria === STK.cat && (!STK.con || a.contrato === STK.con));
+  const lum = STK.cat === 'luminaria';
+  const lista = STK.datos.filter(a => a.categoria === STK.cat && (!lum || !STK.con || a.contrato === STK.con));
   const cuenta = c => STK.datos.filter(a => a.categoria === c && a.activo).length;
   b.innerHTML = `<div class="rq-segrow"><div class="rq-seg" id="stkCat"><button type="button" data-c="luminaria" class="${STK.cat === 'luminaria' ? 'on' : ''}">Luminarias<i>${cuenta('luminaria')}</i></button><button type="button" data-c="gancho" class="${STK.cat === 'gancho' ? 'on' : ''}">Ganchos<i>${cuenta('gancho')}</i></button></div>
       <span class="rq-grow"></span><button type="button" class="rq-btn" id="stkNuevo">＋ Nuevo modelo</button><button type="button" class="rq-btn rq-p" id="stkIng">⬇ Ingresar / ajustar</button></div>
-    <div class="rq-chips" style="margin-bottom:8px;"><span class="rq-tl">CONTRATO:</span>${[''].concat(cons).map(c => `<button type="button" class="rq-tf${STK.con === c ? ' on' : ''}" data-k="${escAttr(c)}">${c || 'Todos'}</button>`).join('')}</div>
+    ${lum ? `<div class="rq-chips" style="margin-bottom:8px;"><span class="rq-tl">CONTRATO:</span>${[''].concat(cons).map(c => `<button type="button" class="rq-tf${STK.con === c ? ' on' : ''}" data-k="${escAttr(c)}">${c || 'Todos'}</button>`).join('')}</div>` : ''}
     <div id="stkForm"></div>
-    ${lista.length ? `<table class="stk-t"><thead><tr><th>Modelo</th><th>${STK.cat === 'luminaria' ? 'Potencia' : 'Medida'}</th><th>Contrato</th><th class="n">En bodega</th><th class="n">Reservado*</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lista.map(a => `<tr class="fila${a.activo ? '' : ' off'}" data-id="${a.id}"><td><b>${escHtml(a.modelo)}</b></td><td>${STK.cat === 'luminaria' ? (a.potencia ? a.potencia + ' W' : '—') : escHtml(a.medida || '—')}</td><td><span class="stk-pill ${stkClaseCon(a.contrato)}">${escHtml(a.contrato)}</span></td><td class="n">${a.bodega}</td><td class="n stk-res">${a.reservado || '—'}</td><td class="n"><span class="stk-disp${a.disponible < 0 ? ' stk-neg' : ''}">${a.disponible}</span></td><td class="n"><button type="button" class="rq-btn" data-ed="${a.id}" style="padding:3px 9px;font-size:12px;">Editar</button></td></tr>`).join('')}</tbody></table>
+    ${lista.length ? `<table class="stk-t"><thead><tr><th>Modelo</th><th>${STK.cat === 'luminaria' ? 'Potencia' : 'Medida'}</th>${lum ? '<th>Contrato</th>' : ''}<th class="n">En bodega</th><th class="n">Reservado*</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lista.map(a => `<tr class="fila${a.activo ? '' : ' off'}" data-id="${a.id}"><td><b>${escHtml(a.modelo)}</b></td><td>${STK.cat === 'luminaria' ? (a.potencia ? a.potencia + ' W' : '—') : escHtml(a.medida || '—')}</td>${lum ? `<td><span class="stk-pill ${stkClaseCon(a.contrato)}">${escHtml(a.contrato)}</span></td>` : ''}<td class="n">${a.bodega}</td><td class="n stk-res">${a.reservado || '—'}</td><td class="n"><span class="stk-disp${a.disponible < 0 ? ' stk-neg' : ''}">${a.disponible}</span></td><td class="n"><button type="button" class="rq-btn" data-ed="${a.id}" style="padding:3px 9px;font-size:12px;">Editar</button></td></tr>`).join('')}</tbody></table>
     <div class="rq-sub" style="margin-top:6px;">* Reservado = material de requerimientos de instalación aún sin cerrar. <b>Disponible = En bodega − Reservado.</b> Toca una fila para ver sus movimientos.</div>` : '<div class="rq-vacio">No hay artículos con este filtro. Crea uno con «＋ Nuevo modelo».</div>'}
     <div id="stkMov"></div>`;
   b.querySelectorAll('#stkCat button').forEach(x => x.onclick = () => { STK.cat = x.dataset.c; STK.det = null; stkPintar(); });
@@ -12043,15 +12044,15 @@ async function stkVerMovimientos(id, sinScroll){
   STK.det = id;
   const z = document.getElementById('stkMov'); if(!z) return;
   const a = STK.datos.find(x => x.id === id); if(!a) return;
-  z.innerHTML = '<div class="rq-h5">Movimientos · ' + escHtml(stkNombre(a)) + ' · ' + escHtml(a.contrato) + '</div><div class="rq-vacio">Cargando…</div>';
+  z.innerHTML = '<div class="rq-h5">Movimientos · ' + escHtml(stkNombre(a)) + (a.contrato ? ' · ' + escHtml(a.contrato) : '') + '</div><div class="rq-vacio">Cargando…</div>';
   try{
     const ms = await db.rpc('stock_movimientos_listar', {p_articulo: id, p_limite: 40});
-    z.innerHTML = '<div class="rq-h5">Movimientos · ' + escHtml(stkNombre(a)) + ' · ' + escHtml(a.contrato) + '</div><div class="stk-mov">' + (ms.length ? ms.map(m => `<div><b class="${m.cantidad > 0 ? 'p' : 'm'}">${m.cantidad > 0 ? '+' : ''}${m.cantidad}</b> ${escHtml(STK_MOT[m.tipo] || m.tipo)}${m.req ? ' · ' + escHtml(m.req) : ''}${m.nota ? ' · ' + escHtml(m.nota) : ''} <span style="color:#8a82a0">· ${escHtml(m.usuario || '—')} · ${new Date(m.fecha).toLocaleDateString('es-CL')}</span></div>`).join('') : '<div>Sin movimientos todavía.</div>') + '</div>';
+    z.innerHTML = '<div class="rq-h5">Movimientos · ' + escHtml(stkNombre(a)) + (a.contrato ? ' · ' + escHtml(a.contrato) : '') + '</div><div class="stk-mov">' + (ms.length ? ms.map(m => `<div><b class="${m.cantidad > 0 ? 'p' : 'm'}">${m.cantidad > 0 ? '+' : ''}${m.cantidad}</b> ${escHtml(STK_MOT[m.tipo] || m.tipo)}${m.req ? ' · ' + escHtml(m.req) : ''}${m.nota ? ' · ' + escHtml(m.nota) : ''} <span style="color:#8a82a0">· ${escHtml(m.usuario || '—')} · ${new Date(m.fecha).toLocaleDateString('es-CL')}</span></div>`).join('') : '<div>Sin movimientos todavía.</div>') + '</div>';
     if(!sinScroll) z.scrollIntoView({behavior: 'smooth', block: 'nearest'});
   }catch(e){ z.innerHTML = '<div class="rq-vacio">No se pudieron cargar los movimientos: ' + escHtml(e.message) + '</div>'; }
 }
 function stkOpcionesArticulo(soloActivos, sel){
-  return ['luminaria', 'gancho'].map(c => `<optgroup label="${c === 'luminaria' ? 'Luminarias' : 'Ganchos'}">${STK.datos.filter(a => a.categoria === c && (a.activo || a.id === sel || !soloActivos)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))} · ${escHtml(a.contrato)} (disp. ${a.disponible})</option>`).join('')}</optgroup>`).join('');
+  return ['luminaria', 'gancho'].map(c => `<optgroup label="${c === 'luminaria' ? 'Luminarias' : 'Ganchos'}">${STK.datos.filter(a => a.categoria === c && (a.activo || a.id === sel || !soloActivos)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))}${a.contrato ? ' · ' + escHtml(a.contrato) : ''} (disp. ${a.disponible})</option>`).join('')}</optgroup>`).join('');
 }
 function stkFormMovimiento(idSel){
   const z = document.getElementById('stkForm'); if(!z) return;
@@ -12082,19 +12083,19 @@ function stkFormArticulo(id){
     <label>Modelo</label><input type="text" id="stkFMod" maxlength="80" value="${escAttr(a ? a.modelo : '')}" placeholder="Ej.: VIENTO" style="width:100%">
     <div id="stkFPotBox"><label>Potencia (W)</label><input type="number" id="stkFPot" min="1" step="1" value="${a && a.potencia ? a.potencia : ''}" style="width:120px"></div>
     <div id="stkFMedBox"><label>Medida o tipo</label><input type="text" id="stkFMed" maxlength="60" value="${escAttr(a && a.medida ? a.medida : '')}" placeholder="Ej.: curvo 1,5 m" style="width:100%"></div>
-    <label>Contrato</label><select id="stkFCon">${cats.map(c => `<option value="${c}" ${c === conSel ? 'selected' : ''}>${c}</option>`).join('')}</select>
+    <div id="stkFConBox"><label>Contrato</label><select id="stkFCon">${cats.map(c => `<option value="${c}" ${c === conSel ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
     ${a ? `<label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="stkFAct" ${a.activo ? 'checked' : ''}> Activo (si lo desmarcas, deja de ofrecerse en los requerimientos)</label>` : ''}
     <div style="margin-top:8px;display:flex;gap:8px;align-items:center;"><button type="button" class="rq-btn rq-p" id="stkOk">Guardar</button><button type="button" class="rq-btn" id="stkNo">Cancelar</button><span class="rq-err" id="stkErr"></span></div></div>`;
-  const ajustar = () => { const g = document.getElementById('stkFCat').value === 'gancho'; document.getElementById('stkFPotBox').style.display = g ? 'none' : ''; document.getElementById('stkFMedBox').style.display = g ? '' : 'none'; };
+  const ajustar = () => { const g = document.getElementById('stkFCat').value === 'gancho'; document.getElementById('stkFPotBox').style.display = g ? 'none' : ''; document.getElementById('stkFMedBox').style.display = g ? '' : 'none'; document.getElementById('stkFConBox').style.display = g ? 'none' : ''; };
   document.getElementById('stkFCat').onchange = ajustar; ajustar();
   document.getElementById('stkNo').onclick = () => { z.innerHTML = ''; };
   document.getElementById('stkOk').onclick = async () => {
     const err = document.getElementById('stkErr'), cat = document.getElementById('stkFCat').value, con = document.getElementById('stkFCon').value;
     const mod = document.getElementById('stkFMod').value.trim(), pot = parseInt(document.getElementById('stkFPot').value, 10) || null, med = document.getElementById('stkFMed').value.trim();
     if(!mod){ err.textContent = 'Escribe el modelo.'; return; }
-    if(con !== 'Municipal' && !idCon(con)){ err.textContent = 'No se encontró el contrato ' + con + '.'; return; }
+    if(cat === 'luminaria' && con !== 'Municipal' && !idCon(con)){ err.textContent = 'No se encontró el contrato ' + con + '.'; return; }
     document.getElementById('stkOk').disabled = true;
-    try{ await db.rpc('stock_articulo_guardar', {p_id: id || null, p_categoria: cat, p_modelo: mod, p_potencia: cat === 'luminaria' ? pot : null, p_medida: cat === 'gancho' ? (med || null) : null, p_contrato: idCon(con) || null, p_activo: a ? document.getElementById('stkFAct').checked : true});
+    try{ await db.rpc('stock_articulo_guardar', {p_id: id || null, p_categoria: cat, p_modelo: mod, p_potencia: cat === 'luminaria' ? pot : null, p_medida: cat === 'gancho' ? (med || null) : null, p_contrato: cat === 'luminaria' ? (idCon(con) || null) : null, p_activo: a ? document.getElementById('stkFAct').checked : true});
       STK.cat = cat; await stkRefrescar(); rqAviso(a ? 'Artículo actualizado' : 'Modelo agregado'); }
     catch(e){ err.textContent = e.message; document.getElementById('stkOk').disabled = false; }
   };
@@ -12109,7 +12110,7 @@ async function rqMaterialMontar(r){
     if(!cerrado) await stkCargar();
     const pill = e => e === 'consumido' ? '<span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Descontado del stock</span>' : '<span class="stk-pill" style="background:#fff3d6;color:#8a5200">Reservado</span>';
     z.innerHTML = `<div class="rq-box"><b>📦 Material del stock</b>
-      ${mat.length ? `<table class="stk-t" style="margin-top:6px;"><tbody>${mat.map(m => `<tr><td>${escHtml(m.nombre)} <span class="stk-pill ${stkClaseCon(m.contrato)}">${escHtml(m.contrato)}</span></td><td class="n"><b>${m.cantidad}</b></td><td>${pill(m.estado)}</td><td class="n">${!cerrado ? `<button type="button" class="rq-btn" data-q="${m.articulo_id}" style="padding:2px 8px;">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="rq-sub">Sin material asignado.</div>'}
+      ${mat.length ? `<table class="stk-t" style="margin-top:6px;"><tbody>${mat.map(m => `<tr><td>${escHtml(m.nombre)}${m.contrato ? ` <span class="stk-pill ${stkClaseCon(m.contrato)}">${escHtml(m.contrato)}</span>` : ''}</td><td class="n"><b>${m.cantidad}</b></td><td>${pill(m.estado)}</td><td class="n">${!cerrado ? `<button type="button" class="rq-btn" data-q="${m.articulo_id}" style="padding:2px 8px;">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="rq-sub">Sin material asignado.</div>'}
       ${!cerrado ? `<div class="stk-lin"><select id="rqMatArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqMatCant" value="1" min="1" step="1" style="width:70px"><button type="button" class="rq-btn rq-p" id="rqMatAdd">＋ Agregar</button><span class="rq-err" id="rqMatErr"></span></div>
       <div class="rq-sub">Queda reservado ahora; al cerrar el requerimiento baja del stock. Si lo anulas, se libera.</div>` : ''}</div>`;
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_material_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rqMaterialMontar(r); }catch(e){ alert(e.message); } });
@@ -12118,7 +12119,7 @@ async function rqMaterialMontar(r){
       const id = z.querySelector('#rqMatArt').value, q = parseInt(z.querySelector('#rqMatCant').value, 10), err = z.querySelector('#rqMatErr');
       if(!id || !q || q < 1){ err.textContent = 'Elige el artículo y la cantidad.'; return; }
       const a = STK.datos.find(x => x.id === id), ya = (mat.find(m => m.articulo_id === id) || {}).cantidad || 0;
-      if(a && q - ya > a.disponible && !confirm(`Solo hay ${a.disponible} disponible${a.disponible === 1 ? '' : 's'} de ${stkNombre(a)} (${a.contrato}). ¿Reservar igual? El stock quedará en negativo.`)) return;
+      if(a && q - ya > a.disponible && !confirm(`Solo hay ${a.disponible} disponible${a.disponible === 1 ? '' : 's'} de ${stkNombre(a)}${a.contrato ? ' (' + a.contrato + ')' : ''}. ¿Reservar igual? El stock quedará en negativo.`)) return;
       add.disabled = true;
       try{ await db.rpc('req_material_set', {p_req: r.id, p_articulo: id, p_cantidad: ya + q}); await rqMaterialMontar(r); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
