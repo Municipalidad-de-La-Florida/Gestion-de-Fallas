@@ -12038,6 +12038,18 @@ function stkTabsHtml(){
 }
 function stkEnlazarTabs(b){ b.querySelectorAll('#stkVistas button').forEach(x => x.onclick = () => { STK.vista = x.dataset.v; if(STK.vista === 'modelos') stkRefrescar(); else stkPintar(); }); }
 // Tras validar/declarar/entregar desde la ficha: deja al día los datos del stock sin repintar la pantalla
+// Tras cambiar material desde la ficha: reabre la revisión (vuelve a «Por revisar») y repinta la lista al tiro
+async function stkTrasCambio(r){
+  if(!document.getElementById('stkOv') || !stkAdmin()) return;
+  try{ const x = (STK.reqs || []).find(q => q.id === r.id); if(x && x.revision) await db.rpc('stock_reabrir_revision', {p_req: r.id}); }catch(e){}
+  await stkRecargaSilenciosa();
+  const b = document.getElementById('stkBody');
+  if(b && STK.vista === 'reqs' && b.querySelector('#stkRL')){
+    const iz = b.querySelector('.stk-left'), de = b.querySelector('#stkRD'), a = iz ? iz.scrollTop : 0, c = de ? de.scrollTop : 0;
+    await stkVistaReqs(b, true);
+    const iz2 = b.querySelector('.stk-left'), de2 = b.querySelector('#stkRD'); if(iz2) iz2.scrollTop = a; if(de2) de2.scrollTop = c;
+  }
+}
 async function stkRecargaSilenciosa(){ if(!document.getElementById('stkOv') || !stkAdmin()) return; try{ const [d, r] = await Promise.all([db.rpc('stock_resumen', {}), db.rpc('stock_requerimientos', {})]); STK.datos = d || []; STK.reqs = r || []; }catch(e){} }
 function stkPintar(){
   const b = document.getElementById('stkBody'); if(!b) return;
@@ -12220,7 +12232,7 @@ async function rqDeclMontar(r){
       if(items.some(i => !i.id || !(i.q >= 1))){ err.textContent = 'Elige el artículo y la cantidad en cada línea.'; return; }
       const ag = {}; items.forEach(i => { ag[i.id] = (ag[i.id] || 0) + i.q; });
       add.disabled = true;
-      try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); stkRecargaSilenciosa(); }
+      try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); await stkTrasCambio(r); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
   }catch(e){ if(rqEl('rqDecl') === z){ z.innerHTML = `<div class="rq-box"><b>🔧 Material declarado en terreno</b><div class="rq-sub">No se pudo cargar el material (${escHtml(e.message || 'sin conexión')}). <a id="rqDecRe">Reintentar</a></div></div>`; z.querySelector('#rqDecRe').onclick = () => rqDeclMontar(r); } }
@@ -12414,7 +12426,7 @@ async function rqDeudaMontar(r){
       ${ds.map(d => d.pendiente ? stkLineaDeuda(d, esAdmin, puedeEditar && !d.entregado) : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
       ${puedeEditar ? `<div id="rqDeuLs" style="margin-top:8px;"></div><div class="stk-lin"><button type="button" class="rq-btn" id="rqDeuMas">＋ Otro elemento (luminaria o gancho)</button><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">${['instalacion', 'luminaria', 'otro'].includes(r.tipo) ? 'Queda reservado ahora (baja el disponible); al cerrar el requerimiento baja de la bodega. Si lo anulas, se libera.' : 'Equipo que se debe suministrar. Lleva la cuenta de lo pendiente y lo entregado.'}</div>` : ''}</div>`;
-    const rec = async () => { await rqDeudaMontar(r); stkRecargaSilenciosa(); };
+    const rec = async () => { await rqDeudaMontar(r); await stkTrasCambio(r); };
     stkEnlazarEntregar(z, rec);
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rec(); }catch(e){ alert(e.message); } });
     const L = z.querySelector('#rqDeuLs');
