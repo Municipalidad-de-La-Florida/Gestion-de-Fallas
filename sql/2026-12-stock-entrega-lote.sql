@@ -1,0 +1,2 @@
+-- req_entrega_lote(p_articulo,p_cantidad,p_desde_bodega) y stock_validar(...,p_tomar_entregado) con aviso NO_ASIGNADO.
+-- Aplicadas como migración stock_entrega_lote_y_no_asignado.
