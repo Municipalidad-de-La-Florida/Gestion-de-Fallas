@@ -831,7 +831,7 @@ window.addEventListener('load', function(){
   .stk-disp{ font-weight:800; font-size:15px; } .stk-neg{ color:#c1443c; } .stk-res{ color:#8a5200; font-weight:700; }
   .stk-mov div{ padding:5px 0; border-bottom:1px dashed #e5dff2; font-size:12.5px; color:#4b4263; } .stk-mov b.p{ color:#1f6b3f; } .stk-mov b.m{ color:#c1443c; }
   .stk-fpane{ background:#f8f6fc; border:1px solid #e3dcf3; border-radius:12px; } .stk-fpane .rq-back, .stk-fpane .rq-x{ display:none; } .stk-fpane .rq-hd{ border-radius:12px 12px 0 0; }
-  .stk-split{ display:grid; grid-template-columns:minmax(260px,1fr) 1.15fr; gap:12px; align-items:start; } @media(min-width:761px){ #stkRL, #stkRD{ max-height:calc(100vh - 250px); overflow-y:auto; overscroll-behavior:contain; padding-right:4px; } } @media(max-width:760px){ .stk-split{ grid-template-columns:1fr; } }
+  .stk-split{ display:grid; grid-template-columns:minmax(260px,1fr) 1.15fr; gap:12px; align-items:start; } @media(min-width:761px){ #stkBody.stk-fill{ display:flex; flex-direction:column; overflow:hidden; } #stkBody.stk-fill .stk-split{ flex:1; min-height:0; grid-template-rows:minmax(0,1fr); align-items:stretch; } #stkRL, #stkRD{ min-height:0; height:100%; overflow-y:auto; overscroll-behavior:contain; padding-right:4px; } } @media(max-width:760px){ .stk-split{ grid-template-columns:1fr; } }
   .stk-rc{ background:#fff; border:2px solid #e3dcf3; border-left:7px solid #b9aedb; border-radius:10px; padding:8px 10px; margin-bottom:7px; cursor:pointer; } .stk-rc.sel{ box-shadow:0 0 0 3px #5b3fa833; }
   .stk-rc.ok{ background:#e9f6ee; border-color:#bfe2cc; border-left-color:#2e9b5b; } .stk-rc.dif{ background:#fff6e0; border-color:#f0d99a; border-left-color:#e0a21a; } .stk-rc.nada{ background:#f3f3f3; border-color:#e4e4e4; border-left-color:#bbb; }
   .stk-rct{ display:flex; gap:8px; align-items:center; } .stk-tag{ font-size:11px; border-radius:99px; padding:2px 8px; font-weight:600; white-space:nowrap; }
@@ -12037,6 +12037,7 @@ function stkEnlazarTabs(b){ b.querySelectorAll('#stkVistas button').forEach(x =>
 function stkPintar(){
   const b = document.getElementById('stkBody'); if(!b) return;
   if(!stkAdmin()) STK.vista = 'modelos';
+  b.classList.remove('stk-fill');
   if(STK.vista === 'entregar'){ stkVistaEntregar(b); return; }
   if(STK.vista === 'reqs'){ stkVistaReqs(b); return; }
   const cons = ['Elecnor', 'Enel X', 'Municipal'];
@@ -12199,6 +12200,7 @@ function stkEnlazarEntregar(z, despues){
   }; });
 }
 async function stkVistaEntregar(b){
+  b.classList.remove('stk-fill');
   b.innerHTML = stkTabsHtml() + '<div class="rq-vacio">Cargando…</div>'; stkEnlazarTabs(b);
   try{
     const ds = await db.rpc('stock_por_entregar', {});
@@ -12264,6 +12266,7 @@ function stkResumenReq(r){
   return p.join(' · ') || 'No usa stock';
 }
 async function stkVistaReqs(b, sinCarga){
+  b.classList.add('stk-fill');
   if(!sinCarga){
     b.innerHTML = stkTabsHtml() + '<div class="rq-vacio">Cargando…</div>'; stkEnlazarTabs(b);
     try{ STK.reqs = await db.rpc('stock_requerimientos', {}); await stkCargar(); }
