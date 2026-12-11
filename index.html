@@ -840,6 +840,7 @@ window.addEventListener('load', function(){
   .stk-pn{ background:#fff; border:1px solid #e3dcf3; border-radius:12px; padding:12px; } .stk-dif{ background:#fff6e0; border:1px solid #f0d99a; border-radius:8px; padding:7px 9px; font-size:12.5px; margin-top:8px; }
   .stk-left .rq-chips{ flex-wrap:nowrap; gap:4px; } .stk-left .rq-chips .rq-tf{ padding:3px 8px; font-size:11.5px; white-space:nowrap; } .stk-left .rq-chips input{ min-width:0 !important; width:100%; flex:1 1 90px; font-size:12px; padding:4px 8px; }
   .stk-leg{ display:flex; gap:10px; flex-wrap:wrap; font-size:12px; margin-bottom:8px; } .stk-leg i{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:-2px; }
+  .stk-dl{ border:1px solid var(--lilb); border-radius:10px; padding:7px 10px; margin:6px 0; background:#fff; } .stk-dl .t{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .stk-dl .t b{ font-size:13.5px; } .stk-dl .q{ margin-left:auto; border:0; background:none; color:#a02525; cursor:pointer; font-size:12px; } .stk-dl .n{ font-size:12.5px; color:#5b5470; margin-top:2px; } .stk-dl .a{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px; } .stk-dl .a input[type=number]{ width:62px; font:inherit; border:1.5px solid var(--lilb); border-radius:8px; padding:4px 6px; }
   .stk-lin{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:5px 0; } .stk-lin select, .stk-lin input{ font:inherit; border:1.5px solid var(--lilb); border-radius:8px; padding:6px 8px; background:#fff; }
   .rq-seg{ display:inline-flex; background:#ebe5f7; border-radius:12px; padding:3px; margin-bottom:10px; flex-wrap:wrap; }
   .rq-seg button{ border:0; background:none; padding:6px 12px; border-radius:9px; font-weight:700; font-size:12.5px; color:#6a5a92; cursor:pointer; font-family:inherit; }
@@ -12229,8 +12230,14 @@ function stkFilaEntregar(d, conReq){
   return `<div class="stk-lin stk-el" data-id="${d.id}"><span>${conReq ? '<b>' + escHtml(d.req) + '</b> · ' : ''}<b>${escHtml(d.nombre)}</b>${d.contrato ? ` <span class="stk-pill ${stkClaseCon(d.contrato)}">${escHtml(d.contrato)}</span>` : ''} · debo <b>${d.cantidad}</b>, entregado ${d.entregado}, <b style="color:#8a5200">pendiente ${d.pendiente}</b>${d.nota ? ' · ' + escHtml(d.nota) : ''}</span>
     <input type="number" min="1" max="${d.pendiente}" step="1" value="${d.pendiente}" style="width:64px">${d.desde_reserva ? '<span class="rq-sub" title="Viene de la reserva: la bodega baja una sola vez, al cerrar el requerimiento">reservado</span><input type="checkbox" class="stk-bod" style="display:none">' : '<label style="font-size:12px;display:flex;gap:3px;align-items:center;" title="Márcalo si la entregaste desde tu bodega: resta del stock"><input type="checkbox" class="stk-bod"> salió de bodega</label>'}<button type="button" class="rq-btn rq-p" data-e="1" style="padding:2px 8px;">Entregué</button></div>`;
 }
+function stkLineaDeuda(d, esAdmin, puedeQuitar){
+  const pen = d.pendiente;
+  return `<div class="stk-dl stk-el" data-id="${d.id}"><div class="t"><b>${escHtml(d.nombre)}</b>${d.contrato ? `<span class="stk-pill ${stkClaseCon(d.contrato)}">${escHtml(d.contrato)}</span>` : ''}${puedeQuitar ? `<button type="button" class="q" data-q="${d.articulo_id}" title="Quitar esta línea">✕ Quitar</button>` : ''}</div>
+    <div class="n">Debo <b>${d.cantidad}</b> · entregado ${d.entregado} · <b style="color:#8a5200">pendiente ${pen}</b>${d.desde_reserva ? ' · <span title="Queda reservado: la bodega baja al cerrar el requerimiento">reservado</span>' : ''}</div>
+    ${esAdmin && pen ? `<div class="a">Entregar <input type="number" min="1" max="${pen}" step="1" value="${pen}">${d.desde_reserva ? '<input type="checkbox" class="stk-bod" style="display:none">' : '<label style="font-size:12px;display:flex;gap:3px;align-items:center;" title="Márcalo si la entregaste desde tu bodega: resta del stock"><input type="checkbox" class="stk-bod"> salió de bodega</label>'}<button type="button" class="rq-btn rq-p" data-e="1" style="padding:2px 10px;">Entregué</button></div>` : ''}</div>`;
+}
 function stkEnlazarEntregar(z, despues){
-  z.querySelectorAll('.stk-el').forEach(l => { const b = l.querySelector('button[data-e]'); b.onclick = async () => {
+  z.querySelectorAll('.stk-el').forEach(l => { const b = l.querySelector('button[data-e]'); if(!b) return; b.onclick = async () => {
     const q = parseInt(l.querySelector('input[type=number]').value, 10);
     if(!(q >= 1)){ alert('Indica cuántas entregaste.'); return; }
     b.disabled = true;
@@ -12404,7 +12411,7 @@ async function rqDeudaMontar(r){
     const delPunto = await stkIdsDelPunto(r);
     if(rqEl('rqDeu') !== z) return;
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
-      ${ds.map(d => d.pendiente ? (esAdmin ? stkFilaEntregar(d, false) : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> · debo <b>${d.cantidad}</b>, entregado ${d.entregado}, <b style="color:#8a5200">pendiente ${d.pendiente}</b></span></div>`) + (puedeEditar && !d.entregado ? `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : '') : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
+      ${ds.map(d => d.pendiente ? stkLineaDeuda(d, esAdmin, puedeEditar && !d.entregado) : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
       ${puedeEditar ? `<div id="rqDeuLs" style="margin-top:8px;"></div><div class="stk-lin"><button type="button" class="rq-btn" id="rqDeuMas">＋ Otro elemento (luminaria o gancho)</button><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">${['instalacion', 'luminaria', 'otro'].includes(r.tipo) ? 'Queda reservado ahora (baja el disponible); al cerrar el requerimiento baja de la bodega. Si lo anulas, se libera.' : 'Equipo que se debe suministrar. Lleva la cuenta de lo pendiente y lo entregado.'}</div>` : ''}</div>`;
     const rec = async () => { await rqDeudaMontar(r); stkRecargaSilenciosa(); };
