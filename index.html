@@ -12275,9 +12275,11 @@ async function stkVistaReqs(b, sinCarga){
     catch(e){ b.innerHTML = stkTabsHtml() + `<div class="rq-vacio">No se pudo cargar: ${escHtml(e.message)}</div>`; stkEnlazarTabs(b); return; }
   }
   const est = STK.reqs.map(r => [r, stkEstadoReq(r)]);
-  const cuenta = f => f === 'todos' ? est.length : est.filter(([, e]) => e === f).length;
+  // Los marcados «sin movimiento» cuentan como revisados (siguen en gris); «Sin material» queda para los que no se han tocado
+  const enFiltro = (r, e, f) => f === 'todos' || (f === 'ok' ? !!r.revision : f === 'nada' ? (e === 'nada' && !r.revision) : e === f);
+  const cuenta = f => est.filter(([r, e]) => enFiltro(r, e, f)).length;
   const q = STK.q.trim().toLowerCase();
-  const vis = est.filter(([r, e]) => (STK.filtro === 'todos' || e === STK.filtro) && !(STK.ocRev && e === 'ok') && !(STK.ocNada && e === 'nada') && !(STK.ocPend && ['derivado', 'asignado', 'devuelto'].includes(r.estado)) && (!q || (r.req + ' ' + (r.ubic || '')).toLowerCase().includes(q)));
+  const vis = est.filter(([r, e]) => enFiltro(r, e, STK.filtro) && !(STK.ocRev && r.revision) && !(STK.ocNada && e === 'nada') && !(STK.ocPend && ['derivado', 'asignado', 'devuelto'].includes(r.estado)) && (!q || (r.req + ' ' + (r.ubic || '')).toLowerCase().includes(q)));
   const num = r => parseInt(String(r.req).replace(/\D/g, ''), 10) || 0;
   vis.sort((x, y) => STK.orden === 'asc' ? num(x[0]) - num(y[0]) : num(y[0]) - num(x[0]));
   const chip = (k, t) => `<button type="button" class="rq-tf${STK.filtro === k ? ' on' : ''}" data-f="${k}">${t} · ${cuenta(k)}</button>`;
