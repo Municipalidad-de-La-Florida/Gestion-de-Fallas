@@ -799,7 +799,7 @@ window.addEventListener('load', function(){
   .rq-badge{ position:absolute; top:-5px; right:-5px; background:#e23b33; color:#fff; border:2px solid #24604b; border-radius:99px; line-height:14px; font-size:10.5px; font-weight:700; padding:0 4px; min-width:18px; box-sizing:border-box; text-align:center; }
   body.modo-movil #reqBtn{ display:none !important; }
   .rq-ov{ --pri:#6d3fc8; --lil:#f3eefc; --lilb:#d9ccf5; --rojo:#e23b33; --rline:#e2dcee; --rsoft:#6a607f; position:fixed; inset:0; background:rgba(28,18,48,.5); z-index:5000; display:flex; align-items:center; justify-content:center; padding:16px; }
-  .rq-win{ background:#f8f6fc; border-radius:16px; width:100%; max-width:880px; max-height:94vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 16px 50px rgba(0,0,0,.35); font-size:13px; color:#241a38; }
+  .rq-win{ background:#f8f6fc; border-radius:16px; width:100%; max-width:1100px; max-height:94vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 16px 50px rgba(0,0,0,.35); font-size:13px; color:#241a38; }
   .rq-hd{ display:flex; align-items:center; gap:10px; padding:12px 18px; background:#fff; border-bottom:1px solid var(--rline); }
   .rq-hd b{ font-size:16px; color:var(--pri); } .rq-hd .rq-grow{ flex:1; }
   .rq-x{ border:0; background:none; font-size:24px; cursor:pointer; color:#6a607f; line-height:1; }
@@ -12016,7 +12016,7 @@ async function stkCargar(){
 function stkAbrir(){
   const viejo = document.getElementById('stkOv'); if(viejo) viejo.remove();
   const ov = document.createElement('div'); ov.id = 'stkOv'; ov.className = 'rq-ov'; ov.style.zIndex = '5100';
-  ov.innerHTML = '<div class="rq-win"><div class="rq-hd"><b>📦 Stock de luminarias y ganchos</b><span class="rq-grow"></span><button type="button" class="rq-x" id="stkX" aria-label="Cerrar">×</button></div><div class="rq-body" id="stkBody"><div class="rq-vacio">Cargando…</div></div></div>';
+  ov.innerHTML = '<div class="rq-win rq-ancha"><div class="rq-hd"><b>📦 Stock de luminarias y ganchos</b><span class="rq-grow"></span><button type="button" class="rq-x" id="stkX" aria-label="Cerrar">×</button></div><div class="rq-body" id="stkBody"><div class="rq-vacio">Cargando…</div></div></div>';
   document.body.appendChild(ov);
   ov.addEventListener('mousedown', e => { if(e.target === ov) ov.remove(); });
   document.getElementById('stkX').onclick = () => ov.remove();
@@ -12200,6 +12200,15 @@ async function stkVistaEntregar(b){
     stkEnlazarTabs(b); stkEnlazarEntregar(b, () => stkVistaEntregar(b));
   }catch(e){ b.innerHTML = stkTabsHtml() + `<div class="rq-vacio">No se pudo cargar: ${escHtml(e.message)}</div>`; stkEnlazarTabs(b); }
 }
+// Ficha del requerimiento sobre la ventana de stock (al volver, queda el stock tal cual)
+async function stkFicha(id){
+  const ov = rqOverlay(); ov.style.zIndex = '5300';
+  await rqVistaDetalle(id);
+  ov.style.zIndex = '5300';
+  const volver = () => rqVistaLista();
+  const v = rqEl('rqVolver'), x = rqEl('rqX');
+  if(v){ v.textContent = '‹ Volver al stock'; v.onclick = volver; } if(x) x.onclick = volver;
+}
 // Revisión por requerimiento: lista completa; al elegir uno se ve qué se retiró/instaló, se ajusta la bodega y se deja revisado
 STK.filtro = 'todos'; STK.ocRev = false; STK.ocNada = false; STK.ocPend = false; STK.q = ''; STK.sel = null; STK.reqs = [];
 function stkEstadoReq(r){
@@ -12236,7 +12245,7 @@ async function stkVistaReqs(b, sinCarga){
   const vis = est.filter(([r, e]) => (STK.filtro === 'todos' || e === STK.filtro) && !(STK.ocRev && e === 'ok') && !(STK.ocNada && e === 'nada') && !(STK.ocPend && ['derivado', 'asignado', 'devuelto'].includes(r.estado)) && (!q || (r.req + ' ' + (r.ubic || '')).toLowerCase().includes(q)));
   const chip = (k, t) => `<button type="button" class="rq-tf${STK.filtro === k ? ' on' : ''}" data-f="${k}">${t} · ${cuenta(k)}</button>`;
   const tipoTxt = t => (RQ_TIPOS.find(x => x[0] === t) || [0, t])[1];
-  const tarjeta = ([r, e]) => `<div class="stk-rc ${e}${STK.sel === r.id ? ' sel' : ''}" data-id="${r.id}"><div class="stk-rct"><b>${escHtml(r.req)}</b><span class="rq-sub">${escHtml(tipoTxt(r.tipo))} · ${escHtml(r.estado)}</span><span class="rq-grow"></span><span class="stk-tag ${STK_ETQ[e][1]}">${r.revision && r.revision.sin_movimiento ? 'Sin movimiento de stock' : STK_ETQ[e][0]}</span></div><div class="rq-sub">${escHtml(r.ubic || '')}</div><div class="rq-sub">${escHtml(stkResumenReq(r))}${r.revision ? ' · revisó ' + escHtml(r.revision.por || '—') + ' ' + new Date(r.revision.fecha).toLocaleDateString('es-CL') : ''}</div></div>`;
+  const tarjeta = ([r, e]) => `<div class="stk-rc ${e}${STK.sel === r.id ? ' sel' : ''}" data-id="${r.id}"><div class="stk-rct"><b class="stk-cod" data-ficha="${r.id}" title="Ver la ficha del requerimiento" style="text-decoration:underline;cursor:pointer;">${escHtml(r.req)}</b><span class="rq-sub">${escHtml(tipoTxt(r.tipo))} · ${escHtml(r.estado)}</span><span class="rq-grow"></span><span class="stk-tag ${STK_ETQ[e][1]}">${r.revision && r.revision.sin_movimiento ? 'Sin movimiento de stock' : STK_ETQ[e][0]}</span></div><div class="rq-sub">${escHtml(r.ubic || '')}</div><div class="rq-sub">${escHtml(stkResumenReq(r))}${r.revision ? ' · revisó ' + escHtml(r.revision.por || '—') + ' ' + new Date(r.revision.fecha).toLocaleDateString('es-CL') : ''}</div></div>`;
   b.innerHTML = stkTabsHtml() + `<div class="stk-leg"><span><i style="background:#b9aedb"></i>Por revisar</span><span><i style="background:#e0a21a"></i>Con diferencias</span><span><i style="background:#2e9b5b"></i>Revisado</span><span><i style="background:#bbb"></i>Sin material</span></div>
     <div class="rq-chips" style="margin-bottom:8px;">${chip('todos', 'Todos')}${chip('pen', 'Por revisar')}${chip('dif', 'Con diferencias')}${chip('ok', 'Revisados')}${chip('nada', 'Sin material')}<input type="text" id="stkBusca" placeholder="🔎 Buscar código o dirección" value="${escAttr(STK.q)}" style="margin-left:auto;min-width:170px"></div>
     <div class="stk-lin" style="font-size:12.5px;gap:14px;"><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="stkOcRev" ${STK.ocRev ? 'checked' : ''}> Ocultar revisados</label><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="stkOcNada" ${STK.ocNada ? 'checked' : ''}> Ocultar sin movimiento</label><label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="stkOcPend" ${STK.ocPend ? 'checked' : ''}> Ocultar no ejecutados</label></div>
@@ -12247,6 +12256,7 @@ async function stkVistaReqs(b, sinCarga){
   b.querySelector('#stkOcPend').onchange = e => { STK.ocPend = e.target.checked; stkVistaReqs(b, true); };
   b.querySelector('#stkOcNada').onchange = e => { STK.ocNada = e.target.checked; stkVistaReqs(b, true); };
   const bu = b.querySelector('#stkBusca'); bu.oninput = () => { STK.q = bu.value; const pos = bu.selectionStart; stkVistaReqs(b, true); const n = b.querySelector('#stkBusca'); n.focus(); n.setSelectionRange(pos, pos); };
+  b.querySelectorAll('.stk-cod').forEach(x => x.onclick = e => { e.stopPropagation(); stkFicha(x.dataset.ficha); });
   b.querySelectorAll('.stk-rc').forEach(c => c.onclick = () => { STK.sel = c.dataset.id; b.querySelectorAll('.stk-rc').forEach(x => x.classList.toggle('sel', x === c)); stkDetalleReq(b); });
   stkDetalleReq(b);
 }
@@ -12269,7 +12279,7 @@ function stkDetalleReq(b){
     <div class="stk-lin stk-aj" style="margin-top:10px;"><select class="a">${stkOpcionesArticulo(true, null)}</select><select class="m"><option value="ingreso_retiro">Entra (retiro)</option><option value="ingreso_ito">Entra (ITO)</option><option value="ajuste_s">Sale</option></select><input type="number" class="q" value="1" min="1" step="1" style="width:56px"><input type="text" class="n" maxlength="120" placeholder="Nota" style="flex:1;min-width:80px"><button type="button" class="rq-btn" data-aj="1" style="padding:2px 8px;">Registrar</button></div>
     ${r.revision ? `<div class="stk-dif" style="background:#e9f6ee;border-color:#bfe2cc;">${r.revision.sin_movimiento ? '⊘ Marcado sin movimiento de stock por' : '✔ Revisado por'} ${escHtml(r.revision.por || '—')} el ${new Date(r.revision.fecha).toLocaleDateString('es-CL')}${r.revision.nota ? ' · ' + escHtml(r.revision.nota) : ''}</div><button type="button" class="rq-btn" id="stkReab" style="margin-top:8px;">Reabrir</button>`
       : `<input type="text" id="stkRNota" maxlength="200" placeholder="Nota de la revisión (opcional)" style="width:100%;margin-top:8px;font:inherit;border:1.5px solid var(--lilb);border-radius:8px;padding:6px 8px;">`}
-    <div class="stk-lin" style="margin-top:8px;flex-wrap:nowrap;">${r.revision ? '' : '<button type="button" class="rq-btn rq-p" id="stkRev">✔ Revisado</button><button type="button" class="rq-btn" id="stkSinMov">⊘ Sin movimiento</button>'}<button type="button" class="rq-btn" id="stkAbrirReq">Abrir</button><span class="rq-err" id="stkRErr"></span></div></div>`;
+    <div class="stk-lin" style="margin-top:8px;flex-wrap:nowrap;">${r.revision ? '' : '<button type="button" class="rq-btn rq-p" id="stkRev">✔ Revisado</button><button type="button" class="rq-btn" id="stkSinMov">⊘ Sin movimiento</button>'}<button type="button" class="rq-btn" id="stkAbrirReq">📄 Ficha</button><span class="rq-err" id="stkRErr"></span></div></div>`;
   const recargar = async () => { try{ STK.reqs = await db.rpc('stock_requerimientos', {}); await stkCargar(); }catch(e){} stkVistaReqs(b, true); };
   z.querySelector('button[data-aj]').onclick = async function(){
     const l = this.parentElement, qn = parseInt(l.querySelector('.q').value, 10), m = l.querySelector('.m').value;
@@ -12281,7 +12291,7 @@ function stkDetalleReq(b){
   const sm = z.querySelector('#stkSinMov'); if(sm) sm.onclick = async () => { sm.disabled = true; try{ await db.rpc('stock_revisar', {p_req: r.id, p_nota: z.querySelector('#stkRNota').value.trim() || null, p_sin_movimiento: true}); rqAviso('Marcado sin movimiento de stock'); await recargar(); }catch(err){ z.querySelector('#stkRErr').textContent = err.message; sm.disabled = false; } };
   const rv = z.querySelector('#stkRev'); if(rv) rv.onclick = async () => { rv.disabled = true; try{ await db.rpc('stock_revisar', {p_req: r.id, p_nota: z.querySelector('#stkRNota').value.trim() || null, p_sin_movimiento: false}); rqAviso('Stock revisado'); await recargar(); }catch(err){ z.querySelector('#stkRErr').textContent = err.message; rv.disabled = false; } };
   const ra = z.querySelector('#stkReab'); if(ra) ra.onclick = async () => { try{ await db.rpc('stock_reabrir_revision', {p_req: r.id}); await recargar(); }catch(err){ alert(err.message); } };
-  z.querySelector('#stkAbrirReq').onclick = () => { const ov = document.getElementById('stkOv'); if(ov) ov.remove(); rqVistaDetalle(r.id); };
+  z.querySelector('#stkAbrirReq').onclick = () => stkFicha(r.id);
 }
 // Caja "Debo entregar" dentro del requerimiento (solo admin)
 async function rqDeudaMontar(r){
@@ -12363,6 +12373,7 @@ async function stkPreguntarRetiro(reqId, codigo){
 
 // ===== Lista =====
 async function rqVistaLista(){
+  { const o = rqEl('rqOv'); if(o) o.style.zIndex = ''; }
   RQ.vista = 'lista'; rqAncho(true); RQ.nuevo = RQ.nuevo && RQ.nuevo.pendiente ? RQ.nuevo : null;
   rqEl('rqHd').innerHTML = `<b>📋 Requerimientos</b><span class="rq-grow"></span><button type="button" class="rq-btn" id="rqMapaBtn">🗺 Ver en el mapa</button>${rqCrea() ? '<button type="button" class="rq-btn rq-p" id="rqNuevoBtn">＋ Nuevo</button>' : ''}<button type="button" class="rq-x" id="rqX" aria-label="Cerrar">×</button>`;
   rqEl('rqBody').innerHTML = `<div class="rq-in">🔍<input id="rqQ" type="search" autocomplete="off" placeholder="Buscar por código, solicitud, dirección, llave o persona…" value="${escAttr(RQ.texto)}"><span class="rq-clr" id="rqClr" ${RQ.texto ? '' : 'hidden'}>✕</span></div>
