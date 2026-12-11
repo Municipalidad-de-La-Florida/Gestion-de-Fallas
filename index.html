@@ -830,6 +830,7 @@ window.addEventListener('load', function(){
   .stk-pill{ display:inline-block; border-radius:10px; padding:1px 8px; font-size:11.5px; font-weight:700; background:#e9e4f6; color:#4a3a8c; } .stk-pill.elecnor{ background:#dbe9fb; color:#1b4f8f; } .stk-pill.enelx{ background:#ffe9c9; color:#8a5200; } .stk-pill.municipal{ background:#e1f1e6; color:#1f6b3f; }
   .stk-disp{ font-weight:800; font-size:15px; } .stk-neg{ color:#c1443c; } .stk-res{ color:#8a5200; font-weight:700; }
   .stk-mov div{ padding:5px 0; border-bottom:1px dashed #e5dff2; font-size:12.5px; color:#4b4263; } .stk-mov b.p{ color:#1f6b3f; } .stk-mov b.m{ color:#c1443c; }
+  .stk-fpane{ background:#f8f6fc; border:1px solid #e3dcf3; border-radius:12px; } .stk-fpane .rq-back, .stk-fpane .rq-x{ display:none; } .stk-fpane .rq-hd{ border-radius:12px 12px 0 0; }
   .stk-split{ display:grid; grid-template-columns:minmax(260px,1fr) 1.15fr; gap:12px; align-items:start; } @media(min-width:761px){ #stkRL, #stkRD{ max-height:calc(100vh - 250px); overflow-y:auto; overscroll-behavior:contain; padding-right:4px; } } @media(max-width:760px){ .stk-split{ grid-template-columns:1fr; } }
   .stk-rc{ background:#fff; border:2px solid #e3dcf3; border-left:7px solid #b9aedb; border-radius:10px; padding:8px 10px; margin-bottom:7px; cursor:pointer; } .stk-rc.sel{ box-shadow:0 0 0 3px #5b3fa833; }
   .stk-rc.ok{ background:#e9f6ee; border-color:#bfe2cc; border-left-color:#2e9b5b; } .stk-rc.dif{ background:#fff6e0; border-color:#f0d99a; border-left-color:#e0a21a; } .stk-rc.nada{ background:#f3f3f3; border-color:#e4e4e4; border-left-color:#bbb; }
@@ -11994,7 +11995,8 @@ function rqOverlay(){
   return ov;
 }
 function rqCerrar(){ const ov = rqEl('rqOv'); if(ov) ov.remove(); document.removeEventListener('keydown', rqTecla); }
-function rqTecla(e){ if(e.key === 'Escape' && rqEl('rqOv') && !rqEl('rqPick')) { if(RQ.vista !== 'lista') rqVistaLista(); else rqCerrar(); } }
+function rqTecla(e){ if(e.key === 'Escape' && document.getElementById('stkOv') && !rqEl('rqPick')){ stkFichaSoltar(); document.getElementById('stkOv').remove(); return; }
+  if(e.key === 'Escape' && rqEl('rqOv') && !rqEl('rqPick')) { if(RQ.vista !== 'lista') rqVistaLista(); else rqCerrar(); } }
 async function abrirRequerimientos(abrirId){
   rqOverlay(); document.removeEventListener('keydown', rqTecla); document.addEventListener('keydown', rqTecla);
   try{ RQ.destinos = await db.rpc('req_destinos', {}); }catch(e){ RQ.destinos = RQ.destinos || {gestores: [], cuadrillas: []}; }
@@ -12018,8 +12020,8 @@ function stkAbrir(){
   const ov = document.createElement('div'); ov.id = 'stkOv'; ov.className = 'rq-ov'; ov.style.zIndex = '5100';
   ov.innerHTML = '<div class="rq-win rq-ancha"><div class="rq-hd"><b>📦 Stock de luminarias y ganchos</b><span class="rq-grow"></span><button type="button" class="rq-x" id="stkX" aria-label="Cerrar">×</button></div><div class="rq-body" id="stkBody"><div class="rq-vacio">Cargando…</div></div></div>';
   document.body.appendChild(ov);
-  ov.addEventListener('mousedown', e => { if(e.target === ov) ov.remove(); });
-  document.getElementById('stkX').onclick = () => ov.remove();
+  ov.addEventListener('mousedown', e => { if(e.target === ov){ stkFichaSoltar(); ov.remove(); } });
+  document.getElementById('stkX').onclick = () => { stkFichaSoltar(); ov.remove(); };
   stkRefrescar();
 }
 async function stkRefrescar(){
@@ -12216,28 +12218,29 @@ async function stkFicha(id){
   const v = rqEl('rqVolver'), x = rqEl('rqX');
   if(v){ v.textContent = '‹ Volver al stock'; v.onclick = volver; } if(x) x.onclick = volver;
 }
-// Ficha del requerimiento (solo lectura) en el panel derecho
-async function stkFichaInline(b, z, r){
-  z.innerHTML = '<div class="stk-pn"><div class="rq-vacio">Cargando ficha…</div></div>';
-  let d;
-  try{ d = await db.rpc('req_detalle', {p_id: r.id}); await Promise.all(d.fotos.map(async f => { f.url = await rqUrlFoto(f.ruta); })); }
-  catch(e){ z.innerHTML = `<div class="stk-pn"><div class="rq-vacio">No se pudo abrir la ficha: ${escHtml(e.message)}</div><button type="button" class="rq-btn" id="stkFVol">‹ Volver</button></div>`; z.querySelector('#stkFVol').onclick = () => { STK.fichaId = null; stkDetalleReq(b); }; return; }
-  if(STK.fichaId !== r.id || STK.sel !== r.id) return;
-  const q = d.req, fSol = d.fotos.filter(f => f.momento === 'solicitud'), fEje = d.fotos.filter(f => f.momento === 'ejecucion');
-  const quien = [`Solicitó <b>${escHtml(q.creado_por.nombre || '—')}</b>`, q.derivado_a.nombre ? `Contratista: <b>${escHtml(q.derivado_a.nombre)}</b>` : '', q.asignado_a.nombre ? `Cuadrilla: <b>${escHtml(q.asignado_a.nombre)}</b>` : ''].filter(Boolean).join(' · ');
-  const tl = d.historial.map(h => `<div class="rq-ev" style="--c:${RQ_COLOR[h.accion] || '#6d3fc8'}"><b>${escHtml(h.usuario || '—')}</b> ${(RQ_TXT[h.accion] || h.accion).replace('{d}', `<b>${escHtml(h.destino || '—')}</b>`)}<small>${rqFecha(h.fecha)}</small>${h.comentario && h.accion !== 'crear' ? `<div class="rq-cm">${escHtml(h.comentario)}</div>` : ''}</div>`).join('');
-  z.innerHTML = `<div class="stk-pn"><div class="stk-lin" style="margin-top:0;"><button type="button" class="rq-btn" id="stkFVol">‹ Volver al panel</button><span class="rq-grow"></span><button type="button" class="rq-btn" id="stkFComp" title="Abrir la ficha completa con sus acciones">↗ Completa</button></div>
-    <b style="font-size:15px">${escHtml(q.codigo)} · ${escHtml(q.tipo_label)}</b> <span class="stk-tag t-pen">${escHtml(q.estado)}</span>
-    <div class="rq-sub">${escHtml(q.ubicacion)}</div>${q.luminaria ? `<div class="rq-lumsol">💡 Luminaria solicitada: <b>${escHtml(q.luminaria)}</b></div>` : ''}
-    <div class="rq-txt" style="margin:6px 0;">${escHtml(q.descripcion)}</div><div class="rq-sub">${quien}</div>
-    ${fSol.length ? '<div class="rq-h5">Fotos de la solicitud</div>' + rqFotosHtml(fSol, 'solicitud', false, false) : ''}
-    ${fEje.length ? '<div class="rq-h5">Fotos de la ejecución</div>' + rqFotosHtml(fEje, 'ejecucion', false, false) : ''}
-    <div class="rq-h5">Historial</div><div class="rq-tl">${tl}</div></div>`;
-  z.querySelector('#stkFVol').onclick = () => { STK.fichaId = null; stkDetalleReq(b); };
-  z.querySelector('#stkFComp').onclick = () => stkFicha(r.id);
+// Ficha COMPLETA del requerimiento (con sus acciones) dentro del panel derecho: se reutiliza la misma ficha prestándole los ids rqHd/rqBody
+STK.panel = 'ficha'; STK.swap = null;
+function stkFichaSoltar(){
+  const w = STK.swap; if(!w) return; STK.swap = null;
+  const hd = document.getElementById('rqHd'), bd = document.getElementById('rqBody');
+  if(hd && hd === w.nhd) hd.removeAttribute('id'); if(bd && bd === w.nbd) bd.removeAttribute('id');
+  if(w.ohd && w.ohd.isConnected) w.ohd.id = 'rqHd'; if(w.obd && w.obd.isConnected) w.obd.id = 'rqBody';
+  RQ.vista = 'lista'; rqAncho(true);
+}
+function stkTabsPanel(){ return `<div class="rq-seg stk-ptabs" style="margin-bottom:8px;"><button type="button" data-p="ficha" class="${STK.panel === 'ficha' ? 'on' : ''}">📄 Ficha</button><button type="button" data-p="stock" class="${STK.panel === 'stock' ? 'on' : ''}">📦 Stock</button></div>`; }
+function stkEnlazarPanel(b, z){ z.querySelectorAll('.stk-ptabs button').forEach(x => x.onclick = () => { STK.panel = x.dataset.p; stkDetalleReq(b); }); }
+async function stkFichaCompleta(b, z, r){
+  stkFichaSoltar();
+  z.innerHTML = stkTabsPanel() + '<div class="stk-fpane"><div class="rq-hd" id="stkNHd"></div><div class="rq-body" id="stkNBd"></div></div>';
+  stkEnlazarPanel(b, z);
+  const nhd = z.querySelector('#stkNHd'), nbd = z.querySelector('#stkNBd'), ohd = document.getElementById('rqHd'), obd = document.getElementById('rqBody');
+  if(!ohd || !obd) return;
+  ohd.id = 'rqHd_o'; obd.id = 'rqBody_o'; nhd.id = 'rqHd'; nbd.id = 'rqBody';
+  STK.swap = {nhd, nbd, ohd, obd};
+  await rqVistaDetalle(r.id);
 }
 // Revisión por requerimiento: lista completa; al elegir uno se ve qué se retiró/instaló, se ajusta la bodega y se deja revisado
-STK.filtro = 'todos'; STK.ocRev = false; STK.ocNada = false; STK.ocPend = false; STK.q = ''; STK.sel = null; STK.fichaId = null; STK.reqs = [];
+STK.filtro = 'todos'; STK.ocRev = false; STK.ocNada = false; STK.ocPend = false; STK.q = ''; STK.sel = null; STK.reqs = [];
 function stkEstadoReq(r){
   const sinMat = !r.material.length && !r.declaraciones.length && !r.deudas.length && !r.movimientos.length;
   const pendDecl = r.declaraciones.some(d => d.estado === 'pendiente');
@@ -12283,14 +12286,15 @@ async function stkVistaReqs(b, sinCarga){
   b.querySelector('#stkOcPend').onchange = e => { STK.ocPend = e.target.checked; stkVistaReqs(b, true); };
   b.querySelector('#stkOcNada').onchange = e => { STK.ocNada = e.target.checked; stkVistaReqs(b, true); };
   const bu = b.querySelector('#stkBusca'); bu.oninput = () => { STK.q = bu.value; const pos = bu.selectionStart; stkVistaReqs(b, true); const n = b.querySelector('#stkBusca'); n.focus(); n.setSelectionRange(pos, pos); };
-  b.querySelectorAll('.stk-cod').forEach(x => x.onclick = e => { e.stopPropagation(); STK.sel = x.dataset.ficha; STK.fichaId = x.dataset.ficha; b.querySelectorAll('.stk-rc').forEach(c => c.classList.toggle('sel', c.dataset.id === STK.sel)); stkDetalleReq(b); });
-  b.querySelectorAll('.stk-rc').forEach(c => c.onclick = () => { STK.sel = c.dataset.id; STK.fichaId = null; b.querySelectorAll('.stk-rc').forEach(x => x.classList.toggle('sel', x === c)); stkDetalleReq(b); });
+  b.querySelectorAll('.stk-cod').forEach(x => x.onclick = e => { e.stopPropagation(); STK.sel = x.dataset.ficha; STK.panel = 'ficha'; b.querySelectorAll('.stk-rc').forEach(c => c.classList.toggle('sel', c.dataset.id === STK.sel)); stkDetalleReq(b); });
+  b.querySelectorAll('.stk-rc').forEach(c => c.onclick = () => { STK.sel = c.dataset.id; STK.panel = 'ficha'; b.querySelectorAll('.stk-rc').forEach(x => x.classList.toggle('sel', x === c)); stkDetalleReq(b); });
   stkDetalleReq(b);
 }
 function stkDetalleReq(b){
   const z = b.querySelector('#stkRD'); if(!z) return;
   const r = STK.reqs.find(x => x.id === STK.sel);
-  if(r && STK.fichaId === r.id){ stkFichaInline(b, z, r); return; }
+  if(r && STK.panel === 'ficha'){ stkFichaCompleta(b, z, r); return; }
+  stkFichaSoltar();
   if(!r){ z.innerHTML = '<div class="rq-vacio">Elige un requerimiento de la lista para revisar su material.</div>'; return; }
   const e = stkEstadoReq(r), tipoTxt = (RQ_TIPOS.find(x => x[0] === r.tipo) || [0, r.tipo])[1];
   const filas = {};
@@ -12299,7 +12303,7 @@ function stkDetalleReq(b){
   r.declaraciones.filter(d => d.estado !== 'rechazado').forEach(d => { f(d.nombre)[d.tipo === 'retiro' ? 'ret' : 'inst'] += d.estado === 'validado' ? d.cantidad_validada : d.cantidad; });
   r.movimientos.forEach(m => { f(m.articulo).desc += m.cantidad; });
   const sg = n => n > 0 ? '+' + n : String(n);
-  z.innerHTML = `<div class="stk-pn"><b style="font-size:15px">${escHtml(r.req)} · ${escHtml(tipoTxt)}</b> <span class="stk-tag ${STK_ETQ[e][1]}">${r.revision && r.revision.sin_movimiento ? 'Sin movimiento de stock' : STK_ETQ[e][0]}</span><div class="rq-sub">${escHtml(r.ubic || '')} · ${escHtml(r.estado)}</div>
+  z.innerHTML = stkTabsPanel() + `<div class="stk-pn"><b style="font-size:15px">${escHtml(r.req)} · ${escHtml(tipoTxt)}</b> <span class="stk-tag ${STK_ETQ[e][1]}">${r.revision && r.revision.sin_movimiento ? 'Sin movimiento de stock' : STK_ETQ[e][0]}</span><div class="rq-sub">${escHtml(r.ubic || '')} · ${escHtml(r.estado)}</div>
     ${Object.keys(filas).length ? `<table class="stk-t"><thead><tr><th>Modelo</th><th class="n">Reservado</th><th class="n">Instalado</th><th class="n">Retirado</th><th class="n">Bodega</th></tr></thead><tbody>${Object.values(filas).map(x => `<tr><td>${escHtml(x.nombre)}</td><td class="n">${x.res || '—'}</td><td class="n">${x.inst || '—'}</td><td class="n">${x.ret || '—'}</td><td class="n"><b class="${x.desc > 0 ? 'p' : x.desc < 0 ? 'm' : ''}">${x.desc ? sg(x.desc) : '—'}</b></td></tr>`).join('')}</tbody></table>` : '<div class="rq-sub" style="margin-top:6px;">Sin material.</div>'}
     ${r.declaraciones.some(d => d.estado === 'pendiente') ? '<div class="stk-dif">⏳ Hay material declarado por validar. Valídalo desde la caja «Material declarado» del requerimiento o desde «Material por validar» en Modelos.</div>' : ''}
     ${r.deudas.length ? '<div class="rq-h5">Por entregar</div>' + r.deudas.map(d => `<div class="rq-sub">${escHtml(d.nombre)}: debo ${d.cantidad}, entregado ${d.entregado}${d.cancelada ? ' (cancelada)' : d.pendiente ? ', <b>pendiente ' + d.pendiente + '</b>' : ' ✔'}</div>`).join('') : ''}
@@ -12307,7 +12311,7 @@ function stkDetalleReq(b){
     <div class="stk-lin stk-aj" style="margin-top:10px;"><select class="a">${stkOpcionesArticulo(true, null)}</select><select class="m"><option value="ingreso_retiro">Entra (retiro)</option><option value="ingreso_ito">Entra (ITO)</option><option value="ajuste_s">Sale</option></select><input type="number" class="q" value="1" min="1" step="1" style="width:56px"><input type="text" class="n" maxlength="120" placeholder="Nota" style="flex:1;min-width:80px"><button type="button" class="rq-btn" data-aj="1" style="padding:2px 8px;">Registrar</button></div>
     ${r.revision ? `<div class="stk-dif" style="background:#e9f6ee;border-color:#bfe2cc;">${r.revision.sin_movimiento ? '⊘ Marcado sin movimiento de stock por' : '✔ Revisado por'} ${escHtml(r.revision.por || '—')} el ${new Date(r.revision.fecha).toLocaleDateString('es-CL')}${r.revision.nota ? ' · ' + escHtml(r.revision.nota) : ''}</div><button type="button" class="rq-btn" id="stkReab" style="margin-top:8px;">Reabrir</button>`
       : `<input type="text" id="stkRNota" maxlength="200" placeholder="Nota de la revisión (opcional)" style="width:100%;margin-top:8px;font:inherit;border:1.5px solid var(--lilb);border-radius:8px;padding:6px 8px;">`}
-    <div class="stk-lin" style="margin-top:8px;flex-wrap:nowrap;">${r.revision ? '' : '<button type="button" class="rq-btn rq-p" id="stkRev">✔ Revisado</button><button type="button" class="rq-btn" id="stkSinMov">⊘ Sin movimiento</button>'}<button type="button" class="rq-btn" id="stkAbrirReq">📄 Ficha</button><span class="rq-err" id="stkRErr"></span></div></div>`;
+    <div class="stk-lin" style="margin-top:8px;flex-wrap:nowrap;">${r.revision ? '' : '<button type="button" class="rq-btn rq-p" id="stkRev">✔ Revisado</button><button type="button" class="rq-btn" id="stkSinMov">⊘ Sin movimiento</button>'}<span class="rq-err" id="stkRErr"></span></div></div>`;
   const recargar = async () => { try{ STK.reqs = await db.rpc('stock_requerimientos', {}); await stkCargar(); }catch(e){} stkVistaReqs(b, true); };
   z.querySelector('button[data-aj]').onclick = async function(){
     const l = this.parentElement, qn = parseInt(l.querySelector('.q').value, 10), m = l.querySelector('.m').value;
@@ -12319,7 +12323,7 @@ function stkDetalleReq(b){
   const sm = z.querySelector('#stkSinMov'); if(sm) sm.onclick = async () => { sm.disabled = true; try{ await db.rpc('stock_revisar', {p_req: r.id, p_nota: z.querySelector('#stkRNota').value.trim() || null, p_sin_movimiento: true}); rqAviso('Marcado sin movimiento de stock'); await recargar(); }catch(err){ z.querySelector('#stkRErr').textContent = err.message; sm.disabled = false; } };
   const rv = z.querySelector('#stkRev'); if(rv) rv.onclick = async () => { rv.disabled = true; try{ await db.rpc('stock_revisar', {p_req: r.id, p_nota: z.querySelector('#stkRNota').value.trim() || null, p_sin_movimiento: false}); rqAviso('Stock revisado'); await recargar(); }catch(err){ z.querySelector('#stkRErr').textContent = err.message; rv.disabled = false; } };
   const ra = z.querySelector('#stkReab'); if(ra) ra.onclick = async () => { try{ await db.rpc('stock_reabrir_revision', {p_req: r.id}); await recargar(); }catch(err){ alert(err.message); } };
-  z.querySelector('#stkAbrirReq').onclick = () => { STK.fichaId = r.id; stkDetalleReq(b); };
+  stkEnlazarPanel(b, z);
 }
 // Caja "Debo entregar" dentro del requerimiento (solo admin)
 async function rqDeudaMontar(r){
