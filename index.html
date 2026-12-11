@@ -12205,7 +12205,7 @@ async function rqDeclMontar(r){
     if(rqEl('rqDecl') !== z) return;
     const delPunto = [...new Set(lums.filter(x => x.a).map(x => x.a.id))], faltan = lums.filter(x => !x.a);
     const esContratista = !!currentUser && r.derivado_a && r.derivado_a.id === currentUser.id;
-    const puede = (stkAdmin() || esContratista) && (!cerrado || stkAdmin());
+    const puede = (stkAdmin() || esContratista) && !cerrado;
     if(!puede && !ds.length){ z.innerHTML = ''; return; }
     const pill = d => d.estado === 'validado' ? `<span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Validado${d.cantidad_validada !== d.cantidad ? ' (' + d.cantidad_validada + ')' : ''}</span>` : d.estado === 'rechazado' ? '<span class="stk-pill" style="background:#fbe3e3;color:#a02525">Rechazado</span>' : '<span class="stk-pill" style="background:#fff3d6;color:#8a5200">Por validar</span>';
     const pend = ds.filter(d => d.estado === 'pendiente'), hist = ds.filter(d => d.estado !== 'pendiente');
@@ -12213,6 +12213,7 @@ async function rqDeclMontar(r){
       ${stkAdmin() && pend.length ? pend.map(d => stkFilaValidar(d, false, stkSinEjecutar(r))).join('') : pend.map(d => `<div class="stk-lin"><span>${STK_TIPO[d.tipo]}: <b>${escHtml(d.nombre)}</b> × ${d.cantidad}${d.nota ? ' · ' + escHtml(d.nota) : ''} <span style="color:#8a82a0">· ${escHtml(d.por || '—')}</span></span>${pill(d)}<button type="button" class="rq-btn" data-del="${d.articulo_id}|${d.tipo}" style="padding:2px 8px;">✕</button></div>`).join('')}
       ${hist.map(d => `<div class="stk-lin"><span>${STK_TIPO[d.tipo]}: <b>${escHtml(d.nombre)}</b> × ${d.cantidad}${d.nota ? ' · ' + escHtml(d.nota) : ''}</span>${pill(d)}</div>`).join('')}
       ${!ds.length ? '<div class="rq-sub">Nada declarado todavía.</div>' : ''}
+      ${r.estado === 'cerrado' && stkAdmin() ? '<div class="rq-sub">🔒 Requerimiento cerrado: reábrelo para cambiar el material.</div>' : ''}
       ${puede ? `<div class="stk-lin" style="margin-top:8px;align-items:flex-start;"><select id="rqDecTipo"><option value="retiro" ${r.tipo === 'retiro' ? 'selected' : ''}>Retiré</option><option value="instalacion" ${r.tipo !== 'retiro' ? 'selected' : ''}>Instalé (cantidad real)</option></select><div id="rqDecLs" style="flex:1;min-width:230px;"></div></div>
       ${faltan.map((x, i) => `<div class="rq-sub">💡 Este punto tiene <b>${escHtml(x.mod)}${x.pot ? ' ' + x.pot + ' W' : ''}</b> · ${escHtml(x.con)}, que no está en el catálogo.${stkAdmin() ? ` <a data-crear="${i}">Crear modelo</a>` : ''}</div>`).join('')}
       <div class="stk-lin"><button type="button" class="rq-btn" id="rqDecMas">＋ Otro elemento (luminaria o gancho)</button><input type="text" id="rqDecNota" maxlength="120" placeholder="Nota (opcional)" style="flex:1;min-width:110px"><button type="button" class="rq-btn rq-p" id="rqDecAdd">Declarar</button><span class="rq-err" id="rqDecErr"></span></div>
@@ -12421,7 +12422,7 @@ async function rqDeudaMontar(r){
   const z = rqEl('rqDeu'); if(!z) return;
   const anulado = r.estado === 'anulado';
   const esAdmin = stkAdmin(), esCreador = !!currentUser && r.creado_por && r.creado_por.id === currentUser.id;
-  const puedeEditar = !anulado && (esAdmin || (esCreador && ['derivado', 'asignado', 'devuelto'].includes(r.estado)));
+  const puedeEditar = !anulado && r.estado !== 'cerrado' && (esAdmin || (esCreador && ['derivado', 'asignado', 'devuelto'].includes(r.estado)));
   try{
     await stkCargar();
     const ds = (await db.rpc('req_deudas_listar', {p_req: r.id})).filter(d => !d.cancelada);
@@ -12430,6 +12431,7 @@ async function rqDeudaMontar(r){
     if(rqEl('rqDeu') !== z) return;
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
       ${ds.map(d => d.pendiente ? stkLineaDeuda(d, esAdmin, puedeEditar && !d.entregado) : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
+      ${r.estado === 'cerrado' && esAdmin ? '<div class="rq-sub">🔒 Requerimiento cerrado: reábrelo para cambiar el material.</div>' : ''}
       ${puedeEditar ? `<div id="rqDeuLs" style="margin-top:8px;"></div><div class="stk-lin"><button type="button" class="rq-btn" id="rqDeuMas">＋ Otro elemento (luminaria o gancho)</button><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">${['instalacion', 'luminaria', 'otro'].includes(r.tipo) ? 'Queda reservado ahora (baja el disponible); al cerrar el requerimiento baja de la bodega. Si lo anulas, se libera.' : 'Equipo que se debe suministrar. Lleva la cuenta de lo pendiente y lo entregado.'}</div>` : ''}</div>`;
     const rec = async () => { await rqDeudaMontar(r); await stkTrasCambio(r); };
@@ -12717,11 +12719,11 @@ async function rqSubirFoto(reqId, momento, blob){
 }
 
 // ===== Detalle =====
-const RQ_TXT = {stock_declarar: 'declaró material en terreno', stock_validar: 'validó material declarado', stock_rechazar: 'rechazó material declarado', stock_debe: 'indicó material por entregar', stock_entrega: 'registró una entrega de material', crear: 'ingresó y derivó a {d}', derivar: 'derivó a {d}', asignar: 'asignó a {d}', reasignar: 'reasignó a {d}', ejecutar: 'marcó como ejecutado', no_puede: 'indicó que la cuadrilla no puede hacerlo',
+const RQ_TXT = {reabrir: 'reabrió el requerimiento', stock_declarar: 'declaró material en terreno', stock_validar: 'validó material declarado', stock_rechazar: 'rechazó material declarado', stock_debe: 'indicó material por entregar', stock_entrega: 'registró una entrega de material', crear: 'ingresó y derivó a {d}', derivar: 'derivó a {d}', asignar: 'asignó a {d}', reasignar: 'reasignó a {d}', ejecutar: 'marcó como ejecutado', no_puede: 'indicó que la cuadrilla no puede hacerlo',
   revisar: 'revisó la ejecución', devolver_a_cuadrilla: 'devolvió a la cuadrilla', cerrar: 'dio el visto bueno y cerró', rechazar: 'rechazó la ejecución', devolver_ito: 'devolvió al solicitante',
   anular: 'anuló el requerimiento', urgente_on: 'marcó como urgente', urgente_off: 'quitó la marca de urgente', comentar: 'comentó', foto_solicitud: 'agregó una foto a la solicitud',
   foto_ejecucion: 'agregó una foto de la ejecución', foto_quitada: 'quitó una foto', editar: 'editó el requerimiento', desasignar: 'quitó la asignación (sin cuadrilla)'};
-const RQ_COLOR = {editar: '#6d3fc8', urgente_on: '#e23b33', anular: '#e23b33', rechazar: '#e23b33', no_puede: '#e23b33', devolver_ito: '#9a4a8a', devolver_a_cuadrilla: '#9a4a8a', cerrar: '#3a8a5c', comentar: '#8a8aa0', foto_solicitud: '#b9aed3', foto_ejecucion: '#b9aed3', foto_quitada: '#b9aed3'};
+const RQ_COLOR = {reabrir: '#d88a1a', editar: '#6d3fc8', urgente_on: '#e23b33', anular: '#e23b33', rechazar: '#e23b33', no_puede: '#e23b33', devolver_ito: '#9a4a8a', devolver_a_cuadrilla: '#9a4a8a', cerrar: '#3a8a5c', comentar: '#8a8aa0', foto_solicitud: '#b9aed3', foto_ejecucion: '#b9aed3', foto_quitada: '#b9aed3'};
 const RQ_ACC = {
   asignar: {t: 'Asignar a cuadrilla', sel: 'cuadrillas', com: 'op', cta: 'Asignar', p: 1},
   editar: {t: '✏️ Editar'},
@@ -12734,9 +12736,10 @@ const RQ_ACC = {
   derivar: {t: 'Volver a derivar', sel: 'gestores', com: 'op', cta: 'Derivar', p: 1},
   devolver_ito: {t: 'Devolver al solicitante', com: 'req', cta: 'Devolver', ph: 'Motivo de la devolución'},
   urgente: {t: 'Marcar urgente', directo: 1},
+  reabrir: {t: '↩ Reabrir requerimiento', com: 'req', cta: 'Reabrir requerimiento', ph: 'Por qué lo reabres (p. ej. hay que cambiar el material)', p: 1},
   anular: {t: 'Anular', com: 'req', cta: 'Anular requerimiento', d: 1, ph: 'Motivo de la anulación'}
 };
-const RQ_ORDEN = ['asignar', 'ejecutar', 'no_puede', 'revisar', 'devolver_a_cuadrilla', 'cerrar', 'rechazar', 'derivar', 'devolver_ito', 'urgente', 'editar', 'anular'];
+const RQ_ORDEN = ['reabrir', 'asignar', 'ejecutar', 'no_puede', 'revisar', 'devolver_a_cuadrilla', 'cerrar', 'rechazar', 'derivar', 'devolver_ito', 'urgente', 'editar', 'anular'];
 function rqAncho(on){ const w = document.querySelector('#rqOv .rq-win'); if(w) w.classList.toggle('rq-ancha', !!on); }
 async function rqVistaDetalle(id){
   RQ.vista = 'detalle'; rqAncho(false); RQ.id = id;
