@@ -12189,7 +12189,9 @@ async function stkPendientesMontar(){
   const z = document.getElementById('stkPend'); if(!z) return;
   try{
     const ps = await db.rpc('stock_pendientes', {});
-    z.innerHTML = ps.length ? `<div class="rq-box" style="border-color:#e0b34a;"><b>⏳ Material por validar (${ps.length})</b><div class="rq-sub">Lo declararon en terreno. Ajusta la cantidad real y valida: los retiros recién ahí entran a bodega; lo instalado corrige lo reservado/descontado.</div>${ps.map(d => stkFilaValidar(d, true, stkSinEjecutar({estado: d.req_estado}))).join('')}</div>` : '';
+    const listos = ps.filter(d => !stkSinEjecutar({estado: d.req_estado})).length;
+    z.innerHTML = ps.length ? `<details class="rq-box" id="stkPvDet" style="border-color:#e0b34a;" ${STK.pvAbierto ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;color:var(--pri);">⏳ Material por validar (${ps.length})${listos ? ` · <span style="color:#1f6b3f;">${listos} listo${listos > 1 ? 's' : ''} para validar</span>` : ' · esperando que se ejecuten'} <span class="rq-sub" style="font-weight:400;">(clic para abrir o cerrar)</span></summary><div class="rq-sub" style="margin-top:6px;">Lo declararon en terreno. Ajusta la cantidad real y valida: los retiros recién ahí entran a bodega; lo instalado corrige lo reservado/descontado.</div>${ps.map(d => stkFilaValidar(d, true, stkSinEjecutar({estado: d.req_estado}))).join('')}</details>` : '';
+    const det = z.querySelector('#stkPvDet'); if(det) det.addEventListener('toggle', () => { STK.pvAbierto = det.open; });
     stkEnlazarValidar(z, stkRefrescar);
   }catch(e){ z.innerHTML = ''; }
 }
