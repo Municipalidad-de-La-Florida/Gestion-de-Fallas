@@ -12033,7 +12033,9 @@ function stkTabsHtml(){
   if(!stkAdmin()) return '';
   return `<div class="rq-seg" id="stkVistas" style="margin-bottom:10px;">${[['modelos', 'Modelos'], ['entregar', 'Por entregar'], ['reqs', 'Requerimientos']].map(([k, t]) => `<button type="button" data-v="${k}" class="${STK.vista === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 }
-function stkEnlazarTabs(b){ b.querySelectorAll('#stkVistas button').forEach(x => x.onclick = () => { STK.vista = x.dataset.v; stkPintar(); }); }
+function stkEnlazarTabs(b){ b.querySelectorAll('#stkVistas button').forEach(x => x.onclick = () => { STK.vista = x.dataset.v; if(STK.vista === 'modelos') stkRefrescar(); else stkPintar(); }); }
+// Tras validar/declarar/entregar desde la ficha: deja al día los datos del stock sin repintar la pantalla
+async function stkRecargaSilenciosa(){ if(!document.getElementById('stkOv') || !stkAdmin()) return; try{ const [d, r] = await Promise.all([db.rpc('stock_resumen', {}), db.rpc('stock_requerimientos', {})]); STK.datos = d || []; STK.reqs = r || []; }catch(e){} }
 function stkPintar(){
   const b = document.getElementById('stkBody'); if(!b) return;
   if(!stkAdmin()) STK.vista = 'modelos';
@@ -12167,7 +12169,7 @@ async function rqDeclMontar(r){
       ${puede ? `<div class="stk-lin" style="margin-top:8px;align-items:flex-start;"><select id="rqDecTipo"><option value="retiro" ${r.tipo === 'retiro' ? 'selected' : ''}>Retiré</option><option value="instalacion" ${r.tipo !== 'retiro' ? 'selected' : ''}>Instalé (cantidad real)</option></select><div id="rqDecLs" style="flex:1;min-width:230px;"></div></div>
       <div class="stk-lin"><button type="button" class="rq-btn" id="rqDecMas">＋ Otro elemento (luminaria o gancho)</button><input type="text" id="rqDecNota" maxlength="120" placeholder="Nota (opcional)" style="flex:1;min-width:110px"><button type="button" class="rq-btn rq-p" id="rqDecAdd">Declarar</button><span class="rq-err" id="rqDecErr"></span></div>
       <div class="rq-sub">El administrador lo valida antes de que afecte la bodega.${STK.datos.some(x => x.categoria === 'gancho' && x.activo) ? '' : ' Aún no hay ganchos cargados: el administrador los crea en 📦 Stock.'}</div>` : ''}</div>`;
-    stkEnlazarValidar(z, async () => { await rqDeclMontar(r); if(rqEl('rqMat')) rqMaterialMontar(r); });
+    stkEnlazarValidar(z, async () => { await rqDeclMontar(r); if(rqEl('rqMat')) rqMaterialMontar(r); stkRecargaSilenciosa(); });
     z.querySelectorAll('button[data-del]').forEach(b => b.onclick = async () => { const [a, t] = b.dataset.del.split('|'); try{ await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: a, p_tipo: t, p_cantidad: 0, p_nota: null}); await rqDeclMontar(r); }catch(e){ alert(e.message); } });
     const L = z.querySelector('#rqDecLs');
     const fila = () => `<div class="stk-lin rq-dl" style="margin:0 0 4px;"><select>${stkOpcionesArticulo(true, null)}</select><input type="number" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn" data-x="1" style="padding:2px 8px;">✕</button></div>`;
@@ -12180,7 +12182,7 @@ async function rqDeclMontar(r){
       if(items.some(i => !i.id || !(i.q >= 1))){ err.textContent = 'Elige el artículo y la cantidad en cada línea.'; return; }
       const ag = {}; items.forEach(i => { ag[i.id] = (ag[i.id] || 0) + i.q; });
       add.disabled = true;
-      try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); }
+      try{ for(const id of Object.keys(ag)) await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: id, p_tipo: tipo, p_cantidad: ag[id], p_nota: nota}); rqAviso('Declarado: queda por validar'); await rqDeclMontar(r); stkRecargaSilenciosa(); }
       catch(e){ err.textContent = e.message; add.disabled = false; }
     };
   }catch(e){ z.innerHTML = ''; }
@@ -12339,7 +12341,7 @@ async function rqDeudaMontar(r){
       ${ds.map(d => d.pendiente ? stkFilaEntregar(d, false) + `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
       ${!anulado ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDeuArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqDeuCant" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">Equipo adicional que debes suministrar. No es stock: solo lleva la cuenta de lo pendiente y lo entregado.</div>` : ''}</div>`;
-    const rec = () => rqDeudaMontar(r);
+    const rec = async () => { await rqDeudaMontar(r); stkRecargaSilenciosa(); };
     stkEnlazarEntregar(z, rec);
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rec(); }catch(e){ alert(e.message); } });
     const add = z.querySelector('#rqDeuAdd');
