@@ -1,0 +1,1 @@
+-- stock_entregas_resumen(): todas las deudas no canceladas con entregado/pendiente/última entrega (solo admin). Aplicada como migración stock_entregas_resumen.
