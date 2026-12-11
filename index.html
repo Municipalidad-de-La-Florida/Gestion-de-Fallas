@@ -12233,11 +12233,17 @@ async function stkVistaEntregar(b){
   b.classList.remove('stk-fill');
   b.innerHTML = stkTabsHtml() + '<div class="rq-vacio">Cargando…</div>'; stkEnlazarTabs(b);
   try{
-    const ds = await db.rpc('stock_por_entregar', {});
-    const tot = {};
-    ds.forEach(d => { const k = d.nombre + (d.contrato ? ' · ' + d.contrato : ''); tot[k] = (tot[k] || 0) + d.pendiente; });
-    const totH = Object.keys(tot).map(k => `<span class="stk-pill" style="background:#fff3d6;color:#8a5200;margin:2px 4px 2px 0;">${escHtml(k)}: ${tot[k]}</span>`).join('');
-    b.innerHTML = stkTabsHtml() + (ds.length ? `<div class="rq-box"><b>Total que aún debes entregar</b><div style="margin-top:6px;">${totH}</div></div><div class="rq-sub" style="margin:8px 0;">Es equipo que le debes al contratista; no es stock. Marca «salió de bodega» solo si lo entregas desde tu bodega (resta del stock).</div>${ds.map(d => stkFilaEntregar(d, true)).join('')}` : '<div class="rq-vacio">No tienes entregas pendientes. Agrégalas desde el requerimiento («Debo entregar»).</div>');
+    const todas = await db.rpc('stock_entregas_resumen', {});
+    const ds = todas.filter(d => d.pendiente > 0), hechas = todas.filter(d => d.pendiente === 0 && d.entregado > 0);
+    const por = {};
+    todas.forEach(d => { const k = d.nombre + (d.contrato ? ' · ' + d.contrato : ''); const o = por[k] = por[k] || {debo: 0, ent: 0, pen: 0}; o.debo += d.cantidad; o.ent += Math.min(d.entregado, d.cantidad); o.pen += d.pendiente; });
+    const ks = Object.keys(por).sort();
+    const sum = f => ks.reduce((t, k) => t + por[k][f], 0);
+    const barra = o => `<div style="background:#ece8f6;border-radius:6px;height:8px;min-width:80px;"><div style="background:#2e9b5b;height:8px;border-radius:6px;width:${o.debo ? Math.round(100 * o.ent / o.debo) : 0}%;"></div></div>`;
+    const cuadro = ks.length ? `<table class="stk-t" style="margin-bottom:12px;"><thead><tr><th>Modelo</th><th class="n">Debo</th><th class="n">Entregado</th><th class="n">Pendiente</th><th style="width:110px;">Avance</th></tr></thead><tbody>${ks.map(k => `<tr><td><b>${escHtml(k)}</b></td><td class="n">${por[k].debo}</td><td class="n" style="color:#1e7a45;">${por[k].ent}</td><td class="n">${por[k].pen ? `<b style="color:#8a5200">${por[k].pen}</b>` : '—'}</td><td>${barra(por[k])}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${sum('debo')}</b></td><td class="n"><b style="color:#1e7a45;">${sum('ent')}</b></td><td class="n"><b style="color:#8a5200">${sum('pen')}</b></td><td></td></tr></tbody></table>` : '';
+    const fechaE = d => d.ultima ? new Date(d.ultima).toLocaleDateString('es-CL') : '';
+    const hechasH = hechas.length ? `<details style="margin-top:12px;"><summary style="cursor:pointer;font-weight:700;">✔ Entregado (${hechas.length})</summary>${hechas.map(d => `<div class="stk-lin"><span><b>${escHtml(d.req)}</b> · <b>${escHtml(d.nombre)}</b>${d.contrato ? ` <span class="stk-pill ${stkClaseCon(d.contrato)}">${escHtml(d.contrato)}</span>` : ''} × ${d.cantidad}${fechaE(d) ? ' · ' + fechaE(d) : ''}</span></div>`).join('')}</details>` : '';
+    b.innerHTML = stkTabsHtml() + (todas.length ? `<div class="rq-box"><b>Resumen de entregas al contratista</b><div style="margin-top:8px;">${cuadro}</div></div>${ds.length ? `<div class="rq-sub" style="margin:8px 0;">Es equipo que le debes al contratista; no es stock. Marca «salió de bodega» solo si lo entregas desde tu bodega (resta del stock).</div>${ds.map(d => stkFilaEntregar(d, true)).join('')}` : '<div class="rq-vacio">No tienes entregas pendientes. 🎉</div>'}${hechasH}` : '<div class="rq-vacio">No hay material por entregar. Agrégalo al crear el requerimiento o desde su ficha.</div>');
     stkEnlazarTabs(b); stkEnlazarEntregar(b, () => stkVistaEntregar(b));
   }catch(e){ b.innerHTML = stkTabsHtml() + `<div class="rq-vacio">No se pudo cargar: ${escHtml(e.message)}</div>`; stkEnlazarTabs(b); }
 }
