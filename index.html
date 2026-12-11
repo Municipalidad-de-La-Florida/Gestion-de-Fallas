@@ -12313,7 +12313,7 @@ async function stkVistaReqs(b, sinCarga){
   const enFiltro = (r, e, f) => f === 'todos' || (f === 'ok' ? !!r.revision : f === 'nada' ? (e === 'nada' && !r.revision) : e === f);
   const cuenta = f => est.filter(([r, e]) => enFiltro(r, e, f)).length;
   const q = STK.q.trim().toLowerCase();
-  const vis = est.filter(([r, e]) => enFiltro(r, e, STK.filtro) && !(STK.ocRev && r.revision) && !(STK.ocNada && e === 'nada') && !(STK.ocNoDecl && r.declaraciones.length) && !(STK.ocPend && ['ejecutado', 'revisado', 'cerrado'].includes(r.estado)) && (!q || (r.req + ' ' + (r.ubic || '')).toLowerCase().includes(q)));
+  const vis = est.filter(([r, e]) => enFiltro(r, e, STK.filtro) && !(STK.ocRev && r.revision) && !(STK.ocNada && e === 'nada') && !(STK.ocNoDecl && (r.declaraciones.length || r.estado === 'anulado' || (r.revision && r.revision.sin_movimiento))) && !(STK.ocPend && ['ejecutado', 'revisado', 'cerrado'].includes(r.estado)) && (!q || (r.req + ' ' + (r.ubic || '')).toLowerCase().includes(q)));
   const num = r => parseInt(String(r.req).replace(/\D/g, ''), 10) || 0;
   vis.sort((x, y) => STK.orden === 'asc' ? num(x[0]) - num(y[0]) : num(y[0]) - num(x[0]));
   const chip = (k, t) => `<button type="button" class="rq-tf${STK.filtro === k ? ' on' : ''}" data-f="${k}">${t} · ${cuenta(k)}</button>`;
