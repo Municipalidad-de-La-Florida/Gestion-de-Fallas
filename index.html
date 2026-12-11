@@ -12323,7 +12323,7 @@ function stkEstadoReq(r){
   const pendDecl = r.declaraciones.some(d => d.estado === 'pendiente');
   const difInst = r.declaraciones.some(d => d.tipo === 'instalacion' && d.estado !== 'rechazado' && (r.material.find(m => m.articulo_id === d.articulo_id) || {cantidad: 0}).cantidad !== (d.estado === 'validado' ? d.cantidad_validada : d.cantidad));
   const debe = r.deudas.some(d => d.pendiente > 0);
-  const dif = pendDecl || difInst || (debe && r.estado === 'cerrado');
+  const dif = pendDecl || difInst || debe;
   if(r.revision && r.revision.sin_movimiento) return 'nada';
   if(r.revision) return 'ok';
   if(dif) return 'dif';
