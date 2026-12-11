@@ -1,0 +1,2 @@
+-- Acción 'reabrir' (admin) para requerimientos cerrados (vuelven a 'ejecutado') y bloqueo de declarar material / debo entregar cuando está cerrado.
+-- Aplicada como migración req_reabrir_y_bloqueo_cerrado (parches vía pg_get_functiondef sobre _req_acciones, req_accion, req_declarar_material y req_deuda_set).
