@@ -12095,6 +12095,7 @@ function stkCoincide(l){
   const mod = String(l.modelo || '').trim(), pot = parseInt(l.potencia, 10) || 0;
   return {con, mod, pot, a: STK.datos.find(x => x.categoria === 'luminaria' && x.activo && String(x.modelo).trim().toLowerCase() === mod.toLowerCase() && (x.potencia || 0) === pot && x.contrato === con)};
 }
+async function stkIdsDelPunto(r){ return [...new Set((await stkLumsDelPunto(r)).map(stkCoincide).filter(x => x.a).map(x => x.a.id))]; }
 function stkOpcionesArticulo(soloActivos, sel, destacados){
   const dest = (destacados || []).map(id => STK.datos.find(a => a.id === id)).filter(Boolean);
   return (dest.length ? `<optgroup label="💡 En este punto">${dest.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))}${a.contrato ? ' · ' + escHtml(a.contrato) : ''} (disp. ${a.disponible})</option>`).join('')}</optgroup>` : '') + ['luminaria', 'gancho'].map(c => `<optgroup label="${c === 'luminaria' ? 'Luminarias' : 'Ganchos'}">${STK.datos.filter(a => a.categoria === c && (a.activo || a.id === sel || !soloActivos)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${escHtml(stkNombre(a))}${a.contrato ? ' · ' + escHtml(a.contrato) : ''} (disp. ${a.disponible})</option>`).join('')}</optgroup>`).join('');
@@ -12369,10 +12370,11 @@ async function rqDeudaMontar(r){
   try{
     await stkCargar();
     const ds = (await db.rpc('req_deudas_listar', {p_req: r.id})).filter(d => !d.cancelada);
+    const delPunto = await stkIdsDelPunto(r);
     if(rqEl('rqDeu') !== z) return;
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
       ${ds.map(d => d.pendiente ? stkFilaEntregar(d, false) + `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
-      ${!anulado ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDeuArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqDeuCant" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
+      ${!anulado ? `<div class="stk-lin" style="margin-top:8px;"><select id="rqDeuArt">${stkOpcionesArticulo(true, delPunto[0] || null, delPunto)}</select><input type="number" id="rqDeuCant" value="1" min="1" step="1" style="width:64px"><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">Equipo adicional que debes suministrar. No es stock: solo lleva la cuenta de lo pendiente y lo entregado.</div>` : ''}</div>`;
     const rec = async () => { await rqDeudaMontar(r); stkRecargaSilenciosa(); };
     stkEnlazarEntregar(z, rec);
@@ -12395,10 +12397,11 @@ async function rqMaterialMontar(r){
     const [mat] = await Promise.all([db.rpc('req_material_listar', {p_req: r.id}), STK.datos.length ? Promise.resolve() : stkCargar()]);
     if(cerrado && !mat.length){ z.innerHTML = ''; return; }
     if(!cerrado) await stkCargar();
+    const delPunto = cerrado ? [] : await stkIdsDelPunto(r);
     const pill = e => e === 'consumido' ? '<span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Descontado del stock</span>' : '<span class="stk-pill" style="background:#fff3d6;color:#8a5200">Reservado</span>';
     z.innerHTML = `<div class="rq-box"><b>📦 Material del stock</b>
       ${mat.length ? `<table class="stk-t" style="margin-top:6px;"><tbody>${mat.map(m => `<tr><td>${escHtml(m.nombre)}${m.contrato ? ` <span class="stk-pill ${stkClaseCon(m.contrato)}">${escHtml(m.contrato)}</span>` : ''}</td><td class="n"><b>${m.cantidad}</b></td><td>${pill(m.estado)}</td><td class="n">${!cerrado ? `<button type="button" class="rq-btn" data-q="${m.articulo_id}" style="padding:2px 8px;">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="rq-sub">Sin material asignado.</div>'}
-      ${!cerrado ? `<div class="stk-lin"><select id="rqMatArt">${stkOpcionesArticulo(true, null)}</select><input type="number" id="rqMatCant" value="1" min="1" step="1" style="width:70px"><button type="button" class="rq-btn rq-p" id="rqMatAdd">＋ Agregar</button><span class="rq-err" id="rqMatErr"></span></div>
+      ${!cerrado ? `<div class="stk-lin"><select id="rqMatArt">${stkOpcionesArticulo(true, delPunto[0] || null, delPunto)}</select><input type="number" id="rqMatCant" value="1" min="1" step="1" style="width:70px"><button type="button" class="rq-btn rq-p" id="rqMatAdd">＋ Agregar</button><span class="rq-err" id="rqMatErr"></span></div>
       <div class="rq-sub">Queda reservado ahora; al cerrar el requerimiento baja del stock. Si lo anulas, se libera.</div>` : ''}</div>`;
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_material_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rqMaterialMontar(r); }catch(e){ alert(e.message); } });
     const add = z.querySelector('#rqMatAdd');
