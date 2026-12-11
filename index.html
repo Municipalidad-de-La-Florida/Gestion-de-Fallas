@@ -12389,7 +12389,7 @@ async function rqDeudaMontar(r){
     z.innerHTML = `<div class="rq-box"><b>🚚 Debo entregar al contratista</b>
       ${ds.map(d => d.pendiente ? (esAdmin ? stkFilaEntregar(d, false) : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> · debo <b>${d.cantidad}</b>, entregado ${d.entregado}, <b style="color:#8a5200">pendiente ${d.pendiente}</b></span></div>`) + (puedeEditar && !d.entregado ? `<div style="text-align:right;"><button type="button" class="rq-btn" data-q="${d.articulo_id}" style="padding:1px 7px;font-size:11px;">Quitar</button></div>` : '') : `<div class="stk-lin"><span><b>${escHtml(d.nombre)}</b> × ${d.cantidad}</span><span class="stk-pill" style="background:#e1f1e6;color:#1f6b3f">Entregado completo</span></div>`).join('') || '<div class="rq-sub">Nada pendiente.</div>'}
       ${puedeEditar ? `<div id="rqDeuLs" style="margin-top:8px;"></div><div class="stk-lin"><button type="button" class="rq-btn" id="rqDeuMas">＋ Otro elemento (luminaria o gancho)</button><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
-      <div class="rq-sub">Equipo adicional que se debe suministrar. No es stock: solo lleva la cuenta de lo pendiente y lo entregado.</div>` : ''}</div>`;
+      <div class="rq-sub">${['instalacion', 'luminaria', 'otro'].includes(r.tipo) ? 'Queda reservado ahora (baja el disponible); al cerrar el requerimiento baja de la bodega. Si lo anulas, se libera.' : 'Equipo que se debe suministrar. Lleva la cuenta de lo pendiente y lo entregado.'}</div>` : ''}</div>`;
     const rec = async () => { await rqDeudaMontar(r); stkRecargaSilenciosa(); };
     stkEnlazarEntregar(z, rec);
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rec(); }catch(e){ alert(e.message); } });
@@ -12739,7 +12739,7 @@ function rqPintarDetalle(){
     <div class="rq-sub">${escHtml(r.ubicacion)}${r.lat != null ? ' · <a id="rqMapa">Ver en el mapa</a>' : ''}</div>${rqDistTxt(r)}
     <div class="rq-box"><b>Solicitud</b>${r.luminaria ? `<div class="rq-lumsol">💡 Luminaria solicitada: <b>${escHtml(r.luminaria)}</b></div>` : ''}<div class="rq-txt">${escHtml(r.descripcion)}</div>${fSol.length || acc.includes('subir_foto_solicitud') ? rqFotosHtml(fSol, 'solicitud', acc.includes('subir_foto_solicitud'), acc.includes('subir_foto_solicitud')) : ''}</div>
     <div class="rq-sub">${quien}</div>${ejecBox}
-    ${stkAdmin() && ['instalacion', 'luminaria', 'otro'].includes(r.tipo) ? '<div id="rqMat"></div>' : ''}${stkVer() && ['instalacion', 'luminaria', 'otro', 'retiro'].includes(r.tipo) ? '<div id="rqDecl"></div>' : ''}${stkVer() ? '<div id="rqDeu"></div>' : ''}
+    ${stkVer() && ['instalacion', 'luminaria', 'otro', 'retiro'].includes(r.tipo) ? '<div id="rqDecl"></div>' : ''}${stkVer() ? '<div id="rqDeu"></div>' : ''}
     ${botones ? `<div class="rq-acc" id="rqAcc">${botones}</div><div id="rqForm"></div>` : ''}
     <div class="rq-h5">Historial</div><div class="rq-tl">${tl}</div>
     ${acc.includes('comentar') ? `<div class="rq-form" style="margin-top:12px;"><textarea id="rqCom" rows="2" placeholder="Escribe un comentario…"></textarea><div style="margin-top:6px;"><button type="button" class="rq-btn rq-p" id="rqComBtn">Comentar</button> <span class="rq-err" id="rqComErr"></span></div></div>` : ''}</div>`;
