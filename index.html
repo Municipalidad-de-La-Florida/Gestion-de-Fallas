@@ -388,7 +388,7 @@ window.addEventListener('load', function(){
   .ana-crit:hover{border-color:var(--primary-light); background:#f7f8f7;}
   #selectorInspecciones input[type=date], #selectorInspecciones select{border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12.5px; background:#fff; font-family:inherit;}
   /* Aura morada de los puntos y circuitos con historial (modo historial) */
-  .hist-aura{position:relative;}
+  .leaflet-marker-icon.hist-aura{position:absolute;}   /* no pisar el position:absolute de Leaflet: si no, los puntos se corren al hacer zoom */
   .hist-aura::before{content:'';position:absolute;left:-8px;top:-8px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle,rgba(168,85,247,.85) 0%,rgba(124,58,237,.45) 50%,rgba(124,58,237,0) 72%);pointer-events:none;}
   .hist-aura svg{position:relative;}
   path.hist-aura-lin{filter:drop-shadow(0 0 3px #a855f7) drop-shadow(0 0 6px #7c3aed);}
