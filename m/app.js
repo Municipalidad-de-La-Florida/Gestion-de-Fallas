@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.17';
+const VERSION_APP = '2.14.18';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -2301,7 +2301,7 @@ function formReportePunto(p, excluirUsos) {
         <div class="col-izq">
           <div id="fMant"></div>
           ${htmlNotificadorApp()}
-          ${CQ.abierto ? '' : htmlFotoReporte()}
+          ${htmlFotoReporte()}
           ${CQ.abierto ? '' : '<h3>Orden externa (opcional)</h3>' + htmlOrdenExterna()}
           <h3>Comentario</h3>
           <textarea id="fDesc" class="campo" placeholder="Opcional (obligatorio si eliges OTRO)"></textarea>
@@ -2326,7 +2326,7 @@ function formReportePunto(p, excluirUsos) {
     if (codigo && !items.some((x) => x.c === codigo)) { codigo = null; mant.elegirCodigo(null); }
     ligarCodigos();
   }, excluirUsos);
-  const leerFoto = CQ.abierto ? () => null : activarFotoReporte(h);
+  const leerFoto = activarFotoReporte(h);
   activarNotificadorApp(h);
   const env = $('#fEnviar', h);
   env.addEventListener('click', ocupar(env, async () => {
@@ -2340,7 +2340,7 @@ function formReportePunto(p, excluirUsos) {
     const nt = await leerNotificadorApp(h);
     if (nt.error) { toast(nt.error, 'error'); return; }
     env.textContent = 'Enviando…';
-    if (CQ.abierto) return anotarEnCuaderno('punto', p.gid, codigo, desc, mv.args);
+    if (CQ.abierto) return anotarEnCuaderno('punto', p.gid, codigo, desc, mv.args, leerFoto());
     const ctx = await contextoReporte();
     const r = await rpc('crear_falla_punto', { p_punto_gid: p.gid, p_tipo_falla: codigo, p_cardinalidad: card, p_descripcion: desc || null, p_orden_externa: oe.valor, ...(nt.id ? { p_notificador_id: nt.id } : {}), ...ctx, ...mv.args });
     if (leerFoto()) { env.textContent = 'Subiendo foto…'; await subirFotoReporte(r.id, leerFoto()); }
@@ -2361,7 +2361,7 @@ function formReporteCircuito(p) {
       <div class="dos-col">
         <div class="col-izq">
           ${htmlNotificadorApp()}
-          ${CQ.abierto ? '' : htmlFotoReporte()}
+          ${htmlFotoReporte()}
           ${CQ.abierto ? '' : '<h3>Orden externa (opcional)</h3>' + htmlOrdenExterna()}
           <h3>Comentario</h3>
           <textarea id="fDesc" class="campo" placeholder="Opcional (obligatorio si eliges OTRO)"></textarea>
@@ -2377,7 +2377,7 @@ function formReporteCircuito(p) {
     $$('.codigo', h).forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); codigo = b.dataset.c;
   }));
   avisoMantencionCircuito(h, p.gid);
-  const leerFoto = CQ.abierto ? () => null : activarFotoReporte(h);
+  const leerFoto = activarFotoReporte(h);
   activarNotificadorApp(h);
   const env = $('#fEnviar', h);
   env.addEventListener('click', ocupar(env, async () => {
@@ -2389,7 +2389,7 @@ function formReporteCircuito(p) {
     const nt = await leerNotificadorApp(h);
     if (nt.error) { toast(nt.error, 'error'); return; }
     env.textContent = 'Enviando…';
-    if (CQ.abierto) return anotarEnCuaderno('circuito', p.gid, codigo, desc, {});
+    if (CQ.abierto) return anotarEnCuaderno('circuito', p.gid, codigo, desc, {}, leerFoto());
     const ctx = await contextoReporte();
     const r = await rpc('crear_falla_circuito', { p_circuito_gid: p.gid, p_tipo_falla: codigo, p_descripcion: desc || null, p_orden_externa: oe.valor, ...(nt.id ? { p_notificador_id: nt.id } : {}), ...ctx });
     if (leerFoto()) { env.textContent = 'Subiendo foto…'; await subirFotoReporte(r.id, leerFoto()); }
@@ -4252,8 +4252,21 @@ function abrirCuaderno() {
   if (c) c.addEventListener('click', () => { cerrarCuaderno(); cerrarHoja(); });
   $('#cqVer', h).addEventListener('click', () => { CQ.pag = 0; abrirListaCuaderno(); });
 }
-async function anotarEnCuaderno(tipo, gid, codigo, desc, a) {
-  const r = await rpc('cuaderno_agregar', { p_tipo: tipo, p_gid: gid, p_tipo_falla: codigo, p_descripcion: desc || null, p_uso_grupo: a.p_uso_grupo || null, p_contrato_id: a.p_contrato_id || null, p_mantenedor_id: a.p_mantenedor_id || null, p_masivo: false });
+async function subirFotoCuaderno(blob) {
+  const ruta = `cuaderno/${S.perfil.id}/${crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)}.jpg`;
+  const token = await tokenVigente();
+  let res;
+  try { res = await fetch(`${SUPABASE_URL}/storage/v1/object/fotos-reparacion/${ruta}`, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'image/jpeg', 'x-upsert': 'false' }, body: blob }); }
+  catch (e) { return null; }
+  return res.ok ? ruta : null;
+}
+async function borrarFotoCuaderno(ruta) {
+  try { const token = await tokenVigente(); await fetch(`${SUPABASE_URL}/storage/v1/object/fotos-reparacion/${ruta}`, { method: 'DELETE', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token } }); } catch (e) { /* */ }
+}
+async function anotarEnCuaderno(tipo, gid, codigo, desc, a, foto) {
+  let fotoRuta = null;
+  if (foto) { fotoRuta = await subirFotoCuaderno(foto); if (!fotoRuta) toast('La foto no se pudo subir; se anota sin foto.', 'error'); }
+  const r = await rpc('cuaderno_agregar', { p_foto_ruta: fotoRuta, p_tipo: tipo, p_gid: gid, p_tipo_falla: codigo, p_descripcion: desc || null, p_uso_grupo: a.p_uso_grupo || null, p_contrato_id: a.p_contrato_id || null, p_mantenedor_id: a.p_mantenedor_id || null, p_masivo: false });
   cerrarHoja(); cqMapaCargar();
   if (r.ya_existe) {
     const h = abrirHoja(`<h2>Ya está en el Cuaderno</h2>
@@ -4284,7 +4297,7 @@ function htmlTarjetaCuad(it, i) {
   return `<button type="button" class="tarjeta cq-t ${it.tipo}" data-i="${i}">
     <div class="tarjeta-top"><b>${esc(it.tipo_falla)} · ${esc(descCodigoCuad(it) || '')}</b>${dist ? `<span class="dist">${esc(dist)}</span>` : ''}</div>
     <div class="sub">${dir}</div>
-    <div class="sub">${esc(nombreCorto(it.anotador))} · ${esc(hace(it.anotado_en))}${v ? ` · <b style="color:#c62828">${v}</b>` : ''}</div></button>`;
+    <div class="sub">${it.foto_ruta ? '📷 ' : ''}${esc(nombreCorto(it.anotador))} · ${esc(hace(it.anotado_en))}${v ? ` · <b style="color:#c62828">${v}</b>` : ''}</div></button>`;
 }
 let CQ_ITEMS = [];
 // El Cuaderno se ve como «Activas»: una vista con buscador y orden (la ficha de cada anotación se abre encima)
@@ -4422,6 +4435,7 @@ function abrirDetalleCuaderno(it) {
     <h2>${esc(it.tipo_falla)} · ${esc(descCodigoCuad(it))}</h2>
     <div class="hint">${dir}</div>
     <div style="font-size:13.5px;margin-top:8px">Anotó <b>${esc(it.anotador || '—')}</b> · ${esc(new Date(it.anotado_en).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${it.descripcion ? `<br>Comentario: “${esc(it.descripcion)}”` : ''}${v ? ` · <b style="color:#c62828">${v.toLowerCase()}</b>` : ''}</div>
+    ${it.foto_ruta ? '<div id="cqFoto" class="fotos"></div>' : ''}
     <div class="cq-b3">
       <button id="cqInf" class="btn btn-primario">${ICO_CQ.ok}Informar falla</button>
       <button id="cqEd" class="btn btn-secundario">${ICO_CQ.ed}Editar falla</button>
@@ -4430,6 +4444,7 @@ function abrirDetalleCuaderno(it) {
     ${puedeEliminar ? '' : '<div class="hint" style="margin-top:8px">Solo quien la anotó o un administrador puede eliminarla.</div>'}
     <div class="cq-nota">Al informar se crea la falla con la fecha y hora de ese momento, a tu nombre, y recién ahí recibe número de OS.${S.modo.tipo === 'inspeccion' ? ' Si es válida, entra a tu inspección.' : ''}</div>`);
   mostrarEnMapaCuaderno(it);
+  if (it.foto_ruta) urlFoto(it.foto_ruta).then((u) => { const c = $('#cqFoto', h); if (u && c) { c.innerHTML = `<div class="foto"><img src="${u}" alt="Foto de la anotación"></div>`; $('img', c).addEventListener('click', () => rqVisor([u], 0)); } }).catch(() => {});
   const inf = $('#cqInf', h);
   inf.addEventListener('click', ocupar(inf, async () => {
     inf.textContent = 'Informando…';
@@ -4451,6 +4466,7 @@ function abrirDetalleCuaderno(it) {
     const si = $('#cqSi', h2);
     si.addEventListener('click', ocupar(si, async () => {
       await rpc('cuaderno_eliminar', { p_id: it.id });
+      if (it.foto_ruta && it.anotado_por === S.perfil.id) borrarFotoCuaderno(it.foto_ruta);
       toast('Anotación eliminada', 'ok'); cuadContar(); abrirListaCuaderno();
     }));
   });
