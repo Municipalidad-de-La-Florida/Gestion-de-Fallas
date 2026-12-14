@@ -3252,16 +3252,27 @@ function iconoPuntoWeb(f){
   return ic;
 }
 // Puntos y circuitos que tienen historial de fallas (se piden una vez al activar el modo historial)
-const histGids = {pto: new Set(), lin: new Set(), cargado: false, cargando: false};
+const histGids = {pto: new Set(), lin: new Set(), cargado: false, cargando: false, dias: 365, cargadoDias: null};
+const HIST_PERIODOS = [[30, '1 mes'], [90, '3 meses'], [180, '6 meses'], [365, '1 año'], [0, 'Todo']];
+try{ const d = localStorage.getItem('histDias'); if(d !== null && HIST_PERIODOS.some(x => String(x[0]) === d)) histGids.dias = +d; }catch(e){}
+function histBarra(){
+  let b = document.getElementById('histBarra');
+  if(!modoHistorial){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement('div'); b.id = 'histBarra'; b.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);top:62px;z-index:1200;background:#fff;border:1.5px solid #a855f7;border-radius:12px;padding:4px 6px;display:flex;gap:4px;align-items:center;box-shadow:0 2px 8px rgba(0,0,0,.2);font-size:12px;'; (document.getElementById('map') || document.body).appendChild(b); }
+  b.innerHTML = '<span style="color:#7c3aed;font-weight:700;padding:0 4px;">🕘 Historial:</span>' + HIST_PERIODOS.map(([d, t]) => `<button type="button" data-d="${d}" style="border:1px solid #c9b3f0;border-radius:8px;padding:3px 8px;cursor:pointer;font:inherit;${histGids.dias === d ? 'background:#7c3aed;color:#fff;' : 'background:#f5f0ff;color:#4a2b8a;'}">${t}</button>`).join('');
+  b.querySelectorAll('button').forEach(x => x.onclick = () => { histGids.dias = +x.dataset.d; try{ localStorage.setItem('histDias', String(histGids.dias)); }catch(e){} histBarra(); cargarHistGids().then(aplicarAuraHistorial); });
+  L.DomEvent && L.DomEvent.disableClickPropagation(b);
+}
 async function cargarHistGids(){
-  if(histGids.cargado || histGids.cargando) return;
-  histGids.cargando = true;
+  if((histGids.cargado && histGids.cargadoDias === histGids.dias) || histGids.cargando) return;
+  histGids.cargando = true; const dias = histGids.dias;
   try{
-    const r = await db.rpc('historial_gids', {});
+    const r = await db.rpc('historial_gids', dias ? {p_dias: dias} : {});
     histGids.pto = new Set((r && r.puntos) || []); histGids.lin = new Set((r && r.circuitos) || []);
-    histGids.cargado = true;
+    histGids.cargado = true; histGids.cargadoDias = dias;
   }catch(e){ console.warn('No se pudo cargar qué puntos tienen historial:', e); }
   histGids.cargando = false;
+  if(histGids.dias !== dias) return cargarHistGids();   // cambió el período mientras cargaba
 }
 function aplicarAuraHistorial(){
   try{ redibujarPuntos(); if(layerCircuitos) layerCircuitos.setStyle(estiloCircuito); }catch(e){}
@@ -5683,6 +5694,7 @@ document.getElementById('historialModoBtn').onclick = () => {
     ? 'Modo historial ACTIVO — clic en un punto o circuito (clic aquí de nuevo para salir)'
     : 'Modo historial: clic en un punto o circuito para ver su historial';
   renderFallasDesdeCache();
+  histBarra();
   aplicarAuraHistorial();   // sin datos aún, no pinta nada; se vuelve a pintar al llegar
   if(modoHistorial) cargarHistGids().then(aplicarAuraHistorial);
 };

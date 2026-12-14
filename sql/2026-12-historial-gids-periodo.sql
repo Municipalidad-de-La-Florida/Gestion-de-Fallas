@@ -1,0 +1,2 @@
+-- historial_gids(p_dias integer default null): solo puntos/circuitos con fallas dentro de los últimos p_dias días (null = todo).
+-- Aplicada como migración historial_gids_por_periodo (se reemplaza la versión sin parámetros).
