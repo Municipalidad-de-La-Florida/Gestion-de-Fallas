@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.15';
+const VERSION_APP = '2.14.16';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -4091,6 +4091,22 @@ function navDisponibles() {
 }
 // «Botones de la barra» lo tienen los perfiles con 4 o más de esos botones
 const puedeOpcionesBarra = () => !!S.perfil && navDisponibles().length >= 4;
+// Barra inferior: máximo 4 botones + «Más». Lo que sobra pasa al menú «Más» (ver filasDesborde).
+const NAV_PRIORIDAD = ['navLista', 'navReq', 'navInsp', 'navCuad', 'navCuaderno', 'navInspC3', 'navHist'];
+function ajustarNav() {
+  const nav = $('#navInferior'); if (!nav) return;
+  $$('#navInferior .nav-fuera').forEach((b) => b.classList.remove('nav-fuera'));
+  const vis = NAV_PRIORIDAD.map((id) => $('#' + id)).filter((b) => b && !b.hidden);
+  const cupos = 3;   // además de Mapa (siempre) y Más
+  vis.slice(cupos).forEach((b) => b.classList.add('nav-fuera'));
+  nav.classList.toggle('apretado', $$('#navInferior .nav-btn:not([hidden]):not(.nav-fuera)').length >= 4);
+}
+function filasDesborde(ico, chev) {
+  return $$('#navInferior .nav-fuera').map((b) => {
+    const nom = (NAV_OPCIONES.find(([id]) => id === b.id) || [b.id, b.id])[1];
+    return `<button class="m-fila mDesborde" data-nav="${b.id}"><span class="m-ico m-verde">${b.querySelector('svg').outerHTML}</span><span class="t">${esc(nom)}</span>${chev}</button>`;
+  }).join('');
+}
 function aplicarNavOcultos() {
   if (!puedeOpcionesBarra()) return;
   const oc = navOcultos();
@@ -4119,7 +4135,7 @@ function pintarModo() {
   pintarCuaderno();
   pintarReqNav(); rqContar();
   aplicarNavOcultos();
-  $('#navInferior').classList.toggle('apretado', $$('#navInferior .nav-btn:not([hidden])').length >= 4);
+  ajustarNav();
   if (!puede) { c.hidden = true; return; }
   const on = S.modo.tipo === 'inspeccion';
   n.classList.toggle('sel', on);
@@ -4214,7 +4230,7 @@ function pintarCuaderno() {
   nc.classList.toggle('sel', CQ.abierto);
   cb.hidden = !(pc && CQ.abierto);
   cb.textContent = CQ.abierto ? `Cuaderno · ${CQ.total} en total${CQ.mias ? ` · +${CQ.mias} tuyas` : ''}` : '';
-  $('#navInferior').classList.toggle('apretado', $$('#navInferior .nav-btn:not([hidden])').length >= 4);
+  ajustarNav();
 }
 function abrirCuaderno() {
   const ins = S.modo.tipo === 'inspeccion';
@@ -4529,7 +4545,7 @@ function pintarReqNav() {
   const n = $('#navReq'); if (!n) return;
   n.hidden = !rqVe() || navOcultos().includes('navReq');
   if (n.hidden && S.vista === 'req') cambiarVista('mapa');
-  $('#navInferior').classList.toggle('apretado', $$('#navInferior .nav-btn:not([hidden])').length >= 4);
+  ajustarNav();
 }
 // El botón Actualizar también recarga los requerimientos (lista, pines y tarjeta abierta) para que cambien de estado/color
 async function rqRefrescar() {
@@ -5206,6 +5222,7 @@ $('#btnMenu').addEventListener('click', () => {
       ${S.instalar ? '<button id="mInstalar" class="btn btn-primario" style="margin:10px 0 6px;width:100%">Instalar la app en este teléfono</button>' : ''}
       ${!S.instalar && esIOS() && !esStandalone() ? '<div class="aviso">Para instalarla en iPhone: toca el botón <b>Compartir</b> de Safari y luego <b>Añadir a pantalla de inicio</b>.</div>' : ''}
       ${tiene('ubicacion_gps_compartir') ? '<div class="hint" style="margin:4px 6px 8px">📍 Tu ubicación se comparte con el administrador mientras la app está abierta.</div>' : ''}
+      ${$$('#navInferior .nav-fuera').length ? '<div class="m-grupo">Accesos</div>' + filasDesborde(ico, chev) : ''}
       ${(puedeUbicacion() && !puedeCuadrillas()) || tiene('operativo_activar') ? '<div class="m-grupo">Operación</div>' : ''}
       ${puedeUbicacion() && !puedeCuadrillas() ? `<button id="mCamiones" class="m-fila"><span class="m-ico m-azul">${ico('<path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>')}</span><span class="t">Camiones en el mapa</span>${chev}</button>` : ''}
       ${tiene('operativo_activar') ? `<button id="mOperativo" class="m-fila"><span class="m-ico m-ambar">${ico('<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/>')}</span><span class="t">Operativo</span>${chev}</button>` : ''}
@@ -5223,6 +5240,7 @@ $('#btnMenu').addEventListener('click', () => {
       <button id="mSalir" class="m-fila m-rojo"><span class="m-ico m-rojo-ico">${ico('<path d="M9 4H5v16h4"/><path d="M16 8l4 4-4 4M20 12H9"/>')}</span><span class="t">Cerrar sesión</span></button>
     </div>`);
   $('#hoja').classList.add('hoja-menu');
+  h.querySelectorAll('.mDesborde').forEach((b) => b.addEventListener('click', () => { cerrarHoja(); setTimeout(() => $('#' + b.dataset.nav).click(), 60); }));
   textoDiagAviso().then((t) => { const d = $('#mDiag', h); if (d && t) d.textContent = t; });
   h.querySelectorAll('#mTema button').forEach((b) => b.addEventListener('click', () => { fijarTema(b.dataset.t); h.querySelectorAll('#mTema button').forEach((x) => x.classList.toggle('sel', x === b)); }));
   const i = $('#mInstalar', h);
