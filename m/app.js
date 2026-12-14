@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.16';
+const VERSION_APP = '2.14.17';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -4097,7 +4097,7 @@ function ajustarNav() {
   const nav = $('#navInferior'); if (!nav) return;
   $$('#navInferior .nav-fuera').forEach((b) => b.classList.remove('nav-fuera'));
   const vis = NAV_PRIORIDAD.map((id) => $('#' + id)).filter((b) => b && !b.hidden);
-  const cupos = 3;   // además de Mapa (siempre) y Más
+  const cupos = 4;   // además de Mapa (siempre) y Más
   vis.slice(cupos).forEach((b) => b.classList.add('nav-fuera'));
   nav.classList.toggle('apretado', $$('#navInferior .nav-btn:not([hidden]):not(.nav-fuera)').length >= 4);
 }
