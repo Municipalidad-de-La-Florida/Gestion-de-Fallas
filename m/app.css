@@ -831,7 +831,9 @@ html[data-tema=oscuro] .chip-modo.reqm{ color:#fff; }
 .rqs-ed{min-height:64px;border:1.5px solid #e2dcee;border-radius:8px;padding:9px;line-height:1.9;font-size:15px;outline:none;background:#fff;color:#2a2340;word-break:break-word;}
 .rqs-ed:focus{border-color:#6d3fc8;}
 .rqsb{display:inline-block;border-radius:12px;padding:1px 9px;margin:0 1px;font-weight:700;font-size:.92em;line-height:1.5;user-select:none;}
-.rqsb.tipo{background:#6d3fc8;color:#fff;cursor:pointer;}
+.rqsb.tipo,.rqsb.tipo2{background:#6d3fc8;color:#fff;cursor:pointer;}
+.rqsb.tipo2 .rqsx{margin-left:6px;font-style:normal;opacity:.8;}
+.rqs-otro{border:1px solid #6d3fc8;background:#fff;color:#6d3fc8;font-size:12px;font-weight:700;border-radius:99px;padding:2px 10px;cursor:pointer;}
 .rqsb.tipo::after{content:' ▾';font-size:.8em;}
 .rqsb.lum{background:#e7defa;color:#4a2a99;border:1px solid #cdbdf2;}
 .rqsx{font-style:normal;margin-left:6px;cursor:pointer;opacity:.7;font-size:.85em;}
