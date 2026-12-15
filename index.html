@@ -13761,7 +13761,7 @@ async function pintarPerfilesAdmin(){
         ${perfiles.map(p => `<th style="padding:6px 4px; text-align:center; vertical-align:bottom; width:82px; background:${tinte(p, true)};"><div style="font-weight:600;">${escAttr(p.nombre)}</div><div class="hint" style="margin:0; font-weight:400;">${nUsuarios[p.clave] || 0} usuario${(nUsuarios[p.clave] || 0) === 1 ? '' : 's'}</div><div style="margin-top:3px; display:flex; gap:3px; justify-content:center;"><button type="button" class="pf-ren" data-p="${escAttr(p.clave)}" title="Cambiar el nombre" style="${btnMini}">✎</button>${!p.sistema && !(nUsuarios[p.clave]) ? `<button type="button" class="pf-del" data-p="${escAttr(p.clave)}" title="Eliminar este perfil" style="${btnMini}">✕</button>` : ''}</div></th>`).join('')}
       </tr></thead>
       <tbody>${gruposOrden.map(g => `<tr><td colspan="${perfiles.length + 1}" style="background:#f1f4f2; font-weight:700; padding:6px 10px;">${escAttr(g)}</td></tr>` +
-        funciones.filter(f => f.grupo === g).map(f => `<tr style="border-bottom:1px solid var(--line);"><td style="padding:6px 10px;">${escAttr(f.nombre)}${f.por_usuario ? ' <span class="hint" style="margin:0 0 0 4px; border:1px solid var(--line); border-radius:6px; padding:0 6px;">por usuario</span>' : ''}</td>${perfiles.map(p => {
+        funciones.filter(f => f.grupo === g).map(f => `<tr style="border-bottom:1px solid var(--line);"><td style="padding:6px 10px;">${escAttr(f.nombre)}${f.por_usuario || f.clave === 'modo_historial' ? ' <span class="hint" style="margin:0 0 0 4px; border:1px solid var(--line); border-radius:6px; padding:0 6px;">por usuario</span>' : ''}</td>${perfiles.map(p => {
           const k = p.clave + '|' + f.clave, lock = bloqueada(p, f);
           return `<td data-k="${escAttr(k)}" data-t="${tinte(p, false)}" style="text-align:center; background:${tinte(p, false)};"><input type="checkbox" class="pf-chk" data-k="${escAttr(k)}" ${celdas.get(k) ? 'checked' : ''} ${lock ? 'disabled title="El administrador no puede quitarse el acceso a esta pantalla"' : ''} aria-label="${escAttr(f.nombre + ' — ' + p.nombre)}" style="width:17px; height:17px;"></td>`;
         }).join('')}</tr>`).join('')).join('')}</tbody>
@@ -13830,7 +13830,7 @@ async function pintarPerfilesAdmin(){
 // Permisos «por usuario»: los mismos que se dan con la casilla de cada persona, ahora a la vista en esta ventana
 const COL_POR_USUARIO = {notificador_externo:'notificador_externo_habilitado', pasar_a_masivo:'puede_pasar_a_masivo', foto_obligatoria:'foto_obligatoria', rendimiento_cuadrillas:'ver_cuadrillas', fiscalizacion:'ver_fiscalizacion', ubicacion_camiones:'ver_ubicacion', informe_reparaciones:'ver_informe_rep', cuaderno:'ver_cuaderno', req_ver:'req_ver', req_crear:'req_crear', req_gestionar:'req_gestionar', modo_historial:'ver_historial'};
 async function pintarPermisosPorUsuario(caja, funciones, perfiles){
-  const cols = funciones.filter(f => f.por_usuario && COL_POR_USUARIO[f.clave]);
+  const cols = funciones.filter(f => (f.por_usuario || f.clave === 'modo_historial') && COL_POR_USUARIO[f.clave]);   // el historial de un punto también se da por persona
   if(!cols.length) return;
   const sec = document.createElement('div'); sec.style.cssText = 'margin-top:22px; border-top:2px solid var(--line); padding-top:12px;';
   sec.innerHTML = '<div style="font-weight:700; margin-bottom:4px;">👤 Permisos por usuario</div><div class="hint">Cargando…</div>';
