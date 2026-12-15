@@ -13825,6 +13825,43 @@ async function pintarPerfilesAdmin(){
     try{ await db.delete('perfiles', `clave=eq.${encodeURIComponent(p.clave)}`); await cargarPerfiles(); pintarPerfilesAdmin(); }
     catch(e){ alert('No se pudo eliminar: ' + e.message); }
   });
+  pintarPermisosPorUsuario(caja, funciones, perfiles);
+}
+// Permisos «por usuario»: los mismos que se dan con la casilla de cada persona, ahora a la vista en esta ventana
+const COL_POR_USUARIO = {notificador_externo:'notificador_externo_habilitado', pasar_a_masivo:'puede_pasar_a_masivo', foto_obligatoria:'foto_obligatoria', rendimiento_cuadrillas:'ver_cuadrillas', fiscalizacion:'ver_fiscalizacion', ubicacion_camiones:'ver_ubicacion', informe_reparaciones:'ver_informe_rep', cuaderno:'ver_cuaderno', req_ver:'req_ver', req_crear:'req_crear', req_gestionar:'req_gestionar', modo_historial:'ver_historial'};
+async function pintarPermisosPorUsuario(caja, funciones, perfiles){
+  const cols = funciones.filter(f => f.por_usuario && COL_POR_USUARIO[f.clave]);
+  if(!cols.length) return;
+  const sec = document.createElement('div'); sec.style.cssText = 'margin-top:22px; border-top:2px solid var(--line); padding-top:12px;';
+  sec.innerHTML = '<div style="font-weight:700; margin-bottom:4px;">👤 Permisos por usuario</div><div class="hint">Cargando…</div>';
+  caja.appendChild(sec);
+  let us;
+  try{ us = await db.select('usuarios', 'select=*&order=nombre.asc'); }catch(e){ sec.innerHTML = '<div style="font-weight:700;">👤 Permisos por usuario</div><div class="hint">No se pudo cargar: ' + escAttr(e.message) + '</div>'; return; }
+  us = (us || []).filter(u => u.rol !== 'camion');
+  const nomPerfil = Object.fromEntries(perfiles.map(p => [p.clave, p.nombre]));
+  const corto = f => f.nombre.replace(/ \(.*\)$/, '');
+  const pintar = (q) => {
+    const t = (q || '').trim().toLowerCase();
+    const lista = us.filter(u => !t || (u.nombre || '').toLowerCase().includes(t) || (u.email || '').toLowerCase().includes(t));
+    sec.querySelector('tbody').innerHTML = lista.map(u => `<tr style="border-bottom:1px solid var(--line);"><td style="padding:5px 10px; white-space:nowrap;"><b>${escHtml(u.nombre || '—')}</b><div class="hint" style="margin:0;">${escHtml(u.email || '')}</div></td><td style="padding:5px 8px; white-space:nowrap;">${escHtml(nomPerfil[u.perfil] || u.perfil || u.rol)}</td>${cols.map(f => `<td style="text-align:center;"><input type="checkbox" class="pu-chk" data-id="${u.id}" data-k="${COL_POR_USUARIO[f.clave]}" ${u[COL_POR_USUARIO[f.clave]] ? 'checked' : ''} aria-label="${escAttr(corto(f) + ' — ' + (u.nombre || ''))}" style="width:17px; height:17px;"></td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length + 2}" class="hint" style="padding:10px;">Ningún usuario coincide.</td></tr>`;
+    sec.querySelectorAll('.pu-chk').forEach(c => c.onchange = async () => {
+      const est = sec.querySelector('#puEstado'); c.disabled = true; est.textContent = 'Guardando…';
+      try{
+        const r = await db.update('usuarios', `id=eq.${c.dataset.id}`, {[c.dataset.k]: c.checked});
+        if(!r || !r.length) throw new Error('No se guardó');
+        const u = us.find(x => x.id === c.dataset.id); if(u) u[c.dataset.k] = c.checked;
+        if(currentUser && c.dataset.id === currentUser.id){ currentUser[c.dataset.k] = c.checked; aplicarBotonesHerramientas(); }
+        est.textContent = '✔ Guardado';
+      }catch(e){ c.checked = !c.checked; est.textContent = 'No se pudo guardar: ' + e.message; }
+      c.disabled = false;
+    });
+  };
+  sec.innerHTML = `<div style="font-weight:700; margin-bottom:4px;">👤 Permisos por usuario</div>
+    <div class="hint" style="margin:0 0 8px;">Estos permisos se suman a los del perfil de la persona, sin cambiarle el perfil. Cada casilla se guarda al marcarla. «Ver requerimientos» se activa solo si tiene «ingresar» o «gestionar». Las cuadrillas no aparecen aquí.</div>
+    <div style="display:flex; gap:10px; align-items:center; margin:0 0 8px;"><input type="text" id="puBuscar" class="popup-input" placeholder="Buscar usuario…" autocomplete="off" style="margin:0; max-width:240px;"><span id="puEstado" class="hint" style="margin:0;"></span></div>
+    <div style="overflow-x:auto;"><table style="border-collapse:collapse; font-size:12.5px; width:100%;"><thead><tr style="border-bottom:2px solid var(--line); text-align:center;"><th style="text-align:left; padding:6px 10px;">Usuario</th><th style="text-align:left; padding:6px 8px;">Perfil</th>${cols.map(f => `<th style="padding:6px 6px; font-weight:600; max-width:96px;">${escHtml(corto(f))}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`;
+  sec.querySelector('#puBuscar').addEventListener('input', e => pintar(e.target.value));
+  pintar('');
 }
 
 // Maestros (personal que hace los aportes): misma lista que en la app
