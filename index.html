@@ -1155,6 +1155,7 @@ window.addEventListener('load', function(){
         </div>
 
         <div id="historialContenido" style="display:none;">
+          <div id="historialCtx"></div>
           <div id="historialCards" class="hx"></div>
         </div>
 
@@ -3148,7 +3149,7 @@ function handlePuntoClick(feature, layer){
   avisoCorteWeb(feature.properties.n_cliente, null);
   if(modoHistorial && tieneReal('modo_historial')){
     resaltarPuntoConsulta(feature.geometry.coordinates[1], feature.geometry.coordinates[0]);
-    mostrarHistorial('punto', feature.properties.gid, `Punto lumínico ${feature.properties.llave ?? ''}`);
+    mostrarHistorial('punto', feature.properties.gid, `Punto lumínico ${feature.properties.llave ?? ''}`, feature.geometry);
     return;
   }
   if(!puedeReportar()){
@@ -3172,7 +3173,7 @@ function handlePuntoClick(feature, layer){
       b.textContent = f && f.fecha_reparacion ? `Sin fallas activas · última reparación ${new Date(f.fecha_reparacion).toLocaleDateString('es-CL')} (${f.tipo_falla})` : 'Sin fallas activas';
     }).catch(() => { const b = document.getElementById('infEstado'); if(b) b.textContent = '—'; });
     const hb = document.getElementById('infHistBtn');
-    if(hb) hb.addEventListener('click', () => mostrarHistorial('punto', pp.gid, `Punto lumínico ${pp.llave ?? ''}`));
+    if(hb) hb.addEventListener('click', () => mostrarHistorial('punto', pp.gid, `Punto lumínico ${pp.llave ?? ''}`, feature.geometry));
     return;
   }
   if(clienteCorte(feature.properties.n_cliente, null)) return;   // circuito cortado: solo el aviso azul, sin ventana de falla
@@ -3188,7 +3189,7 @@ function handleCircuitoClick(feature, layer){
   map.fitBounds(layer.getBounds(), {padding:[50,50]});
   if(modoHistorial && tieneReal('modo_historial')){
     resaltarCircuitoConsulta(feature);
-    mostrarHistorial('linea', feature.properties.gid, `Circuito ${feature.properties.id ?? ''}`);
+    mostrarHistorial('linea', feature.properties.gid, `Circuito ${feature.properties.id ?? ''}`, feature.geometry);
     return;
   }
   if(!puedeReportar()){
@@ -4193,7 +4194,7 @@ function renderFallasDesdeCache(){
             L.DomEvent.stopPropagation(e);
             if(modoHistorial && tieneReal('modo_historial')){
               resaltarPuntoConsulta(feat.geometry.coordinates[1], feat.geometry.coordinates[0]);
-              mostrarHistorial('punto', feat.properties.ref_punto_gid, `Punto lumínico`);
+              mostrarHistorial('punto', feat.properties.ref_punto_gid, `Punto lumínico`, feat.geometry);
               return;
             }
             abrirPopupFalla(feat);
@@ -4214,7 +4215,7 @@ function renderFallasDesdeCache(){
             map.fitBounds(lineLayer.getBounds(), {padding:[50,50]});
             if(modoHistorial && tieneReal('modo_historial')){
               resaltarCircuitoConsulta(feat);
-              mostrarHistorial('linea', feat.properties.ref_circuito_gid, `Circuito`);
+              mostrarHistorial('linea', feat.properties.ref_circuito_gid, `Circuito`, feat.geometry);
               return;
             }
             abrirPopupFalla(feat);
@@ -5764,7 +5765,9 @@ function cerrarModalTodas(){
   setTimeout(() => { if(map) map.invalidateSize(); }, 50);
 }
 
-async function mostrarHistorial(tipoEntidad, gid, etiqueta){
+async function mostrarHistorial(tipoEntidad, gid, etiqueta, geom){
+  HIST = {tipo: tipoEntidad, gid, etiqueta, geom: geom || null, ctx: null, filas: null, com: {}, rep: {}};
+  pintarContextoHistorial(HIST);
   document.getElementById('panelInferiorTitulo').textContent = `Historial — ${etiqueta}`;
   { const cu = document.getElementById('todasCuenta'); if(cu) cu.style.display = ''; }
   document.getElementById('panelInferiorPista').style.display = 'none';
@@ -5780,6 +5783,7 @@ async function mostrarHistorial(tipoEntidad, gid, etiqueta){
   caja.innerHTML = '<div class="hx-vacio">Cargando...</div>';
   try{
     const filas = await db.rpc('historial_entidad', {tipo_entidad: tipoEntidad, entidad_gid: gid});
+    HIST.filas = filas || [];
     if(!filas || !filas.length){
       caja.innerHTML = '<div class="hx-vacio">Sin fallas registradas para este elemento todavía.</div>';
       return;
@@ -5798,6 +5802,7 @@ async function mostrarHistorial(tipoEntidad, gid, etiqueta){
         (filasDesc || []).forEach(r => { if(r.descripcion_otro) comentarioReporte[r.id] = r.descripcion_otro; });
       }catch(e){ console.error('No se pudo cargar el comentario de reporte:', e); }
     }
+    HIST.com = comentariosPorFalla; HIST.rep = comentarioReporte;
     const fmt = (t) => new Date(t).toLocaleString('es-CL', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}).replace(',', ' ·');
     const claseEstado = (e) => e === 'reparada' ? 'reparada' : e === 'pendiente' ? 'pendiente' : e === 'reiterada' ? 'reiterada' : 'reportada';
     const colorPunto = {reportada:'#d98e2f', pendiente:'#17708f', asignacion:'#2563a8', reparada:'#3a8a5c'};
@@ -5826,6 +5831,106 @@ async function mostrarHistorial(tipoEntidad, gid, etiqueta){
   }catch(e){
     caja.innerHTML = `<div class="hx-vacio">Error cargando historial: ${escHtml(e.message)}</div>`;
   }
+}
+// ---------- Contexto del punto / circuito e informe PDF del historial ----------
+let HIST = null;
+const DIR_CARD = {N:'norte', S:'sur', E:'este', O:'oeste', W:'oeste', NORTE:'norte', SUR:'sur', ESTE:'este', OESTE:'oeste', ORIENTE:'oriente', PONIENTE:'poniente'};
+function datosContextoHistorial(h){
+  // Lista de [etiqueta, valor] para la pantalla y el PDF
+  const c = h.ctx || {}, f = [];
+  const add = (k, v) => { if(v !== null && v !== undefined && String(v).trim() !== '') f.push([k, String(v).trim()]); };
+  if(h.tipo === 'punto'){
+    const dir = [c.calle_1, c.direccion].filter(x => x !== null && x !== undefined && String(x).trim() !== '').join(' ');
+    add('Dirección', dir || 'Sin dirección registrada');
+    add('Referencia', c.referenc_1);
+    const card = c.cardinal_1 ? (DIR_CARD[String(c.cardinal_1).trim().toUpperCase()] || c.cardinal_1) : '';
+    add('Emplazamiento', [c.tip_post ? 'Poste ' + String(c.tip_post).toLowerCase() : (c.simb_poste ? 'Poste ' + String(c.simb_poste).toLowerCase() : ''), c.vereda_1 ? 'vereda ' + String(c.vereda_1).toLowerCase() : '', card ? 'lado ' + card : ''].filter(Boolean).join(' · '));
+    add('Propietario del poste', c.prop_poste);
+    add('N.° de llave', c.llave); add('N.° municipal', c.nro_mun);
+    add('Luminarias', h.lums && h.lums.length ? h.lums.map(l => [l.modelo, l.potencia ? l.potencia + ' W' : '', l.uso].filter(Boolean).join(' ') + (l.n > 1 ? ' ×' + l.n : '')).join(' · ') : (c.cantidad_luminarias ? c.cantidad_luminarias + ' luminaria(s)' : ''));
+    add('Cliente Enel / empalme', [c.n_cliente, c.n_empalme].filter(Boolean).join(' / '));
+    add('Observación', c.observ || c.comentario);
+  }else{
+    add('Circuito', c.id); add('Tipo', c.tipo_cto);
+    add('Luminarias', c.cantidad_luminarias_cliente); add('Potencia total', c.potencia_total_circuito ? c.potencia_total_circuito + ' W' : '');
+    add('Cliente Enel / empalme', [c.n_cliente, c.n_empalme].filter(Boolean).join(' / '));
+    add('Contrato · mantenedor', [c.contrato, c.mantenedor].filter(Boolean).join(' · '));
+    add('Observación', c.observac);
+  }
+  const g = h.geom;
+  if(g && g.type === 'Point') add('Coordenadas', `${g.coordinates[1].toFixed(5)}, ${g.coordinates[0].toFixed(5)}`);
+  return f;
+}
+async function pintarContextoHistorial(h){
+  const caja = document.getElementById('historialCtx'); if(!caja) return;
+  caja.innerHTML = '<div class="hx-vacio" style="padding:8px;">Cargando contexto…</div>';
+  try{
+    if(h.tipo === 'punto'){
+      const r = await db.select('puntos_luminarios', `gid=eq.${h.gid}&select=llave,nro_mun,tip_post,simb_poste,prop_poste,n_empalme,n_cliente,calle_1,direccion,cardinal_1,referenc_1,vereda_1,cantidad_luminarias,observ,comentario`);
+      h.ctx = (r && r[0]) || {};
+      try{ h.lums = await db.rpc('luminarias_punto', {p_gid: h.gid}); }catch(e){ h.lums = []; }
+    }else{
+      const r = await db.select('circuitos', `gid=eq.${h.gid}&select=id,tipo_cto,n_cliente,n_empalme,cantidad_luminarias_cliente,potencia_total_circuito,observac,contrato,mantenedor`);
+      h.ctx = (r && r[0]) || {};
+    }
+  }catch(e){ h.ctx = {}; console.warn('No se pudo cargar el contexto del historial:', e); }
+  if(HIST !== h) return;   // se abrió otro historial mientras cargaba
+  const filas = datosContextoHistorial(h);
+  caja.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; padding:8px 4px 12px;">
+    <div style="flex:1; min-width:260px;"><b>Contexto ${h.tipo === 'punto' ? 'del punto' : 'del circuito'}</b>
+      <div style="display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:12.5px; margin-top:6px;">${filas.map(([k, v]) => `<span style="color:var(--ink-soft);">${escHtml(k)}</span><b style="font-weight:600;">${escHtml(v)}</b>`).join('')}</div></div>
+    <button type="button" id="histInformeBtn" class="popup-btn" style="width:auto; padding:8px 14px;">📄 Descargar informe (PDF)</button></div>`;
+  document.getElementById('histInformeBtn').onclick = (e) => generarInformeHistorial(e.currentTarget);
+}
+async function generarInformeHistorial(btn){
+  const h = HIST; if(!h) return;
+  if(!window.jspdf || !window.jspdf.jsPDF){ alert('No se pudo cargar la librería de PDF. Recarga la página.'); return; }
+  if(h.filas === null){ alert('El historial todavía se está cargando. Intenta de nuevo en un momento.'); return; }
+  const txt0 = btn.textContent; btn.disabled = true; btn.textContent = 'Generando…';
+  try{
+    const pdf = new window.jspdf.jsPDF({orientation: 'portrait', unit: 'mm', format: 'a4'});
+    const ancho = 210, margen = 14, VERDE = [31, 92, 69];
+    const logo = await cargarLogoPdf();
+    if(logo){ try{ pdf.addImage(logo, 'PNG', margen, 10, 14, 14); }catch(e){} }
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(...VERDE);
+    pdf.text(`Informe de historial — ${h.etiqueta}`, margen + (logo ? 18 : 0), 16);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(90, 100, 95);
+    pdf.text(`Municipalidad de La Florida · Gestión de Fallas · ${fechaGeneracionPdf()}${currentUser && currentUser.nombre ? ' · ' + currentUser.nombre : ''}`, margen + (logo ? 18 : 0), 22);
+    pdf.setDrawColor(...VERDE); pdf.setLineWidth(0.6); pdf.line(margen, 27, ancho - margen, 27);
+    let y = 34;
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...VERDE); pdf.text('CONTEXTO', margen, y); y += 3;
+    const filasCtx = datosContextoHistorial(h);
+    // mapa pequeño a la derecha, datos a la izquierda
+    let canvas = null;
+    if(h.geom){ try{ canvas = await renderMapaCanvas([{geom: h.geom, color: '#ff8a00', label: ''}], {w: 900, h: 640, padding: 60, zMax: 17}); }catch(e){ console.warn('Mapa del informe:', e); } }
+    const wMapa = canvas ? 70 : 0, hMapa = 50;
+    pdf.autoTable({startY: y, margin: {left: margen, right: margen + (canvas ? wMapa + 4 : 0)}, theme: 'plain', styles: {fontSize: 9, cellPadding: 1.2, textColor: [29, 43, 37]}, columnStyles: {0: {cellWidth: 36, textColor: [90, 100, 95]}, 1: {fontStyle: 'bold'}}, body: filasCtx});
+    let yFin = pdf.lastAutoTable.finalY;
+    if(canvas){ try{ pdf.addImage(canvas.toDataURL('image/jpeg', 0.85), 'JPEG', ancho - margen - wMapa, y, wMapa, hMapa); pdf.setDrawColor(200, 208, 203); pdf.setLineWidth(0.2); pdf.rect(ancho - margen - wMapa, y, wMapa, hMapa); pdf.setFontSize(6.5); pdf.setTextColor(120); pdf.text('© OpenStreetMap contributors', ancho - margen - wMapa, y + hMapa + 3); }catch(e){} yFin = Math.max(yFin, y + hMapa + 4); }
+    y = yFin + 8;
+    const filas = h.filas || [];
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...VERDE);
+    pdf.text(`HISTORIAL DE FALLAS · ${filas.length} registrada${filas.length === 1 ? '' : 's'}`, margen, y); y += 3;
+    const fmt = (t) => t ? new Date(t).toLocaleString('es-CL', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: ZONA_CHILE}) : '—';
+    const cuerpo = [];
+    filas.forEach(f => {
+      const desc = descripcionCodigoAnalisis((f.cascada || h.tipo === 'linea') ? 'linea' : 'punto', f.tipo_falla) || '';
+      cuerpo.push([{content: `${f.ot || '—'} · ${f.tipo_falla || ''} ${desc}${f.cascada ? ' (por cascada de circuito)' : ''} — estado: ${String(f.estado || '').replace('_', ' ')}`, colSpan: 4, styles: {fillColor: [231, 240, 235], fontStyle: 'bold', textColor: VERDE}}]);
+      const ev = [{t: f.fecha_falla, k: 'Reportada', q: f.nombre_creador, d: (h.rep || {})[f.falla_id]}];
+      if(f.pendiente_por_nombre) ev.push({t: f.fecha_pendiente, k: 'Dejada pendiente', q: f.pendiente_por_nombre, d: f.motivo_pendiente});
+      if(f.reparado_por_nombre) ev.push({t: f.fecha_reparacion, k: 'Reparada', q: f.reparado_por_nombre, d: f.descripcion_reparacion});
+      ((h.com || {})[f.falla_id] || []).forEach(c => ev.push({t: c.creado_en, k: 'Comentario de asignación', q: c.autor_nombre, d: c.comentario}));
+      ev.sort((a, b) => new Date(b.t) - new Date(a.t));
+      ev.forEach(e => cuerpo.push([fmt(e.t), e.k, e.q || '—', e.d || '']));
+    });
+    if(!cuerpo.length) cuerpo.push([{content: 'Sin fallas registradas para este elemento.', colSpan: 4, styles: {textColor: [90, 100, 95]}}]);
+    pdf.autoTable({startY: y, margin: {left: margen, right: margen}, head: [['Fecha', 'Evento', 'Responsable', 'Detalle']], body: cuerpo, theme: 'grid', styles: {fontSize: 8.5, cellPadding: 1.8, lineColor: [213, 221, 216], lineWidth: 0.2, textColor: [29, 43, 37]}, headStyles: {fillColor: VERDE, textColor: 255}, columnStyles: {0: {cellWidth: 30}, 1: {cellWidth: 34}, 2: {cellWidth: 38}}, rowPageBreak: 'avoid'});
+    const n = pdf.internal.getNumberOfPages();
+    for(let i = 1; i <= n; i++){ pdf.setPage(i); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(textoPieGeneracion(), margen, 290); pdf.text(`Página ${i} de ${n}`, ancho - margen, 290, {align: 'right'}); }
+    const nombre = String(h.etiqueta || 'historial').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase();
+    pdf.save(`historial_${nombre}.pdf`);
+  }catch(e){ console.error(e); alert('No se pudo generar el informe: ' + e.message); }
+  btn.disabled = false; btn.textContent = txt0;
 }
 window.mostrarHistorial = mostrarHistorial;
 
