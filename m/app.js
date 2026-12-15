@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.19';
+const VERSION_APP = '2.14.20';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -4824,7 +4824,7 @@ const RQ_TIPO_TXT = {despeje: 'el despeje de la luminaria', retiro: 'el retiro d
 function rqSolBurbuja(cls, txt, k){
   const s = document.createElement('span'); s.className = 'rqsb ' + cls; s.contentEditable = 'false'; s.dataset.t = txt; if(k) s.dataset.k = k;
   s.appendChild(document.createTextNode(txt));
-  if(cls === 'lum'){ const x = document.createElement('i'); x.className = 'rqsx'; x.textContent = '✕'; x.setAttribute('aria-label', 'Quitar'); s.appendChild(x); }
+  if(cls === 'lum' || cls === 'tipo2'){ const x = document.createElement('i'); x.className = 'rqsx'; x.textContent = '✕'; x.setAttribute('aria-label', 'Quitar'); s.appendChild(x); }
   return s;
 }
 function rqSolBase(ed, tipo){
@@ -4847,6 +4847,17 @@ function rqSolInsertar(ed, txt){
   const last = frag.lastChild;
   r.deleteContents(); r.insertNode(frag);
   const r2 = document.createRange(); r2.setStart(last, last.length); r2.collapse(true); ed.focus(); sel.removeAllRanges(); sel.addRange(r2); ed._r = r2.cloneRange();
+}
+function rqSolInsertarBurbuja(ed, cls, txt){
+  const sel = window.getSelection(); const r = rqSolCaret(ed);
+  const frag = document.createDocumentFragment(); const b = rqSolBurbuja(cls, txt);
+  const prev = r.startContainer.nodeType === 3 ? r.startContainer.textContent.slice(0, r.startOffset) : (ed.lastChild && ed.lastChild.nodeType === 3 ? ed.lastChild.textContent : '');
+  if(prev && !/[\s\u00a0]$/.test(prev)) frag.appendChild(document.createTextNode('\u00a0'));
+  frag.appendChild(b); frag.appendChild(document.createTextNode('\u00a0'));
+  const last = frag.lastChild;
+  r.deleteContents(); r.insertNode(frag);
+  const r2 = document.createRange(); r2.setStart(last, last.length); r2.collapse(true); sel.removeAllRanges(); sel.addRange(r2); ed._r = r2.cloneRange();
+  return b;
 }
 function rqSolInsertarTexto(ed, txt){
   const sel = window.getSelection(); ed.focus(); sel.removeAllRanges(); sel.addRange(rqSolCaret(ed));
@@ -4897,14 +4908,18 @@ function rqSolMontar(ed, chips, n, rpcFn, onTipo, frases){
   if(n.descHtml){ ed.innerHTML = n.descHtml; } else rqSolBase(ed, n.tipo);
   ['keyup', 'mouseup', 'input', 'blur', 'touchend'].forEach(ev => ed.addEventListener(ev, () => { const s = window.getSelection(); if(s.rangeCount && ed.contains(s.anchorNode)) ed._r = s.getRangeAt(0).cloneRange(); }));
   ed.addEventListener('keydown', e => { if(e.key === 'Enter') e.preventDefault(); });
-  ed.addEventListener('mousedown', e => { if(e.target.closest('.rqsb.tipo')) e.preventDefault(); });   // tocar la burbuja no enfoca el texto: el teclado no se abre hasta tocar el cuadro
+  ed.addEventListener('mousedown', e => { if(e.target.closest('.rqsb.tipo, .rqsb.tipo2')) e.preventDefault(); });   // tocar la burbuja no enfoca el texto: el teclado no se abre hasta tocar el cuadro
   ed.addEventListener('paste', e => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text').replace(/\s+/g, ' '); document.execCommand('insertText', false, t); });
   ed.addEventListener('click', e => {
     const x = e.target.closest('.rqsx'); if(x){ const b = x.parentNode; if(b.nextSibling && b.nextSibling.nodeType === 3) b.nextSibling.nodeValue = b.nextSibling.nodeValue.replace(/^ /, ''); b.remove(); return; }
+    const t2 = e.target.closest('.rqsb.tipo2'); if(t2){ e.stopPropagation(); ed.blur(); rqSolMenu(ed, t2, () => {}); return; }   // burbuja extra: solo cambia su texto, el tipo lo marca la primera
     const t = e.target.closest('.rqsb.tipo'); if(t){ e.stopPropagation(); ed.blur(); rqSolMenu(ed, t, k => { onTipo(k); }); }
   });
   if(frases){
     frases.innerHTML = '';
+    const o = document.createElement('button'); o.type = 'button'; o.className = 'rqs-otro'; o.textContent = '＋ Otro trabajo'; o.onmousedown = e => e.preventDefault();
+    o.onclick = () => { const b = rqSolInsertarBurbuja(ed, 'tipo2', 'otro trabajo'); ed.blur(); rqSolMenu(ed, b, () => {}); };
+    frases.appendChild(o);
     const r = document.createElement('button'); r.type = 'button'; r.className = 'rqs-rei'; r.textContent = '↺ Reiniciar texto'; r.onclick = () => { const k = (ed.querySelector('.rqsb.tipo') || {dataset: {}}).dataset.k || n.tipo; rqSolBase(ed, k); ed.focus(); }; frases.appendChild(r);
   }
   chips.innerHTML = '';
