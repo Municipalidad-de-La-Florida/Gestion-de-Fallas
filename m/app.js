@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.18';
+const VERSION_APP = '2.14.19';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -3291,7 +3291,7 @@ const msgContrato = (e) => (/duplicate|unique|contratos_nombre/i.test(e.message)
 
 async function cargarUsuariosAdmin() {
   const [us, cs, rel, ns, pf, relM, conex, mants] = await Promise.all([
-    select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo,ver_cuaderno,req_crear,req_gestionar&order=nombre.asc').catch(() => select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria&order=nombre.asc')),
+    select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo,ver_cuaderno,req_crear,req_gestionar,req_ver&order=nombre.asc').catch(() => select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria&order=nombre.asc')),
     select('contratos', 'select=id,nombre,activo,defecto_para&order=nombre.asc').catch(() => []),
     select('usuario_contratos', 'select=usuario_id,contrato_id').catch(() => []),
     // fallas(count) con cascada=false: solo las fallas propias (órdenes), sin las filas en cascada de cada punto afectado
@@ -3864,7 +3864,7 @@ function editarUsuarioU(id) {
     const cont = $('#eHerr', h);
     if (u.rol === 'camion') { cont.innerHTML = ''; return; }
     const t = (k, tit, sub) => `<button type="button" class="u-tog ${u[k] ? 'on' : ''}" data-p="${k}" style="margin-top:8px"><span class="u-tx"><b>${tit}</b><span>${sub}</span></span><span class="u-sw ${u[k] ? 'on' : ''}"></span></button>`;
-    cont.innerHTML = `<div class="u-lbl" style="margin-top:14px">Herramientas</div>` + t('ver_cuadrillas', '🚚 Cuadrillas', 'Rendimiento de las cuadrillas por turno') + t('ver_ubicacion', '📍 Ubicación de camiones', 'Ver dónde están los camiones (permiso aparte)') + (u.ver_cuaderno !== undefined ? t('ver_cuaderno', '📓 Cuaderno', 'Anotar fallas en un cuaderno compartido, sin informarlas (solo app)') : '') + (u.req_crear !== undefined ? t('req_crear', '📋 Requerimientos: ingresar', 'Crear requerimientos (retiro, instalación, despeje…) y dar el visto bueno') + t('req_gestionar', '📋 Requerimientos: gestionar', 'Recibir los derivados, asignarlos a una cuadrilla y revisar la ejecución') : '');
+    cont.innerHTML = `<div class="u-lbl" style="margin-top:14px">Herramientas</div>` + t('ver_cuadrillas', '🚚 Cuadrillas', 'Rendimiento de las cuadrillas por turno') + t('ver_ubicacion', '📍 Ubicación de camiones', 'Ver dónde están los camiones (permiso aparte)') + (u.ver_cuaderno !== undefined ? t('ver_cuaderno', '📓 Cuaderno', 'Anotar fallas en un cuaderno compartido, sin informarlas (solo app)') : '') + (u.req_crear !== undefined ? (u.req_ver !== undefined ? t('req_ver', '📋 Requerimientos: ver', 'Ver el módulo de Requerimientos (se activa solo con ingresar o gestionar)') : '') + t('req_crear', '📋 Requerimientos: ingresar', 'Crear requerimientos (retiro, instalación, despeje…) y dar el visto bueno') + t('req_gestionar', '📋 Requerimientos: gestionar', 'Recibir los derivados, asignarlos a una cuadrilla y revisar la ejecución') : '');
   };
   pintarHerr();
   $('#eHerr', h).addEventListener('click', async (ev) => {
@@ -3875,7 +3875,7 @@ function editarUsuarioU(id) {
       const r = await api(`/rest/v1/usuarios?id=eq.${id}`, { method: 'PATCH', prefer: 'return=representation', body: { [k]: nuevo } });
       if (!r || !r.length) throw new Error('No se guardó (¿falta ejecutar el SQL?)');
       u[k] = nuevo;
-      if (id === S.perfil.id) { S.perfil[k] = nuevo; if (k === 'ver_ubicacion') S.perfil.ubic_col = true; if ((k === 'req_crear' || k === 'req_gestionar') && S.funciones) { if (nuevo) S.funciones.add(k); else S.funciones.delete(k); pintarModo(); }
+      if (id === S.perfil.id) { S.perfil[k] = nuevo; if (k === 'ver_ubicacion') S.perfil.ubic_col = true; if ((k === 'req_crear' || k === 'req_gestionar' || k === 'req_ver') && S.funciones) { if (nuevo) S.funciones.add(k); else S.funciones.delete(k); pintarModo(); }
         if (k === 'ver_cuaderno' && S.funciones) { if (nuevo) S.funciones.add('cuaderno'); else S.funciones.delete('cuaderno'); pintarModo(); } }
       toast('Guardado', 'ok');
     } catch (e) { toast('No se pudo guardar: ' + e.message, 'error'); }
@@ -4531,7 +4531,7 @@ function rqDistTxt(r){
 }
 const rqClaseEst = (r) => (r.estado === 'ejecutado' || r.estado === 'revisado') ? ' rq-c-' + r.estado : '';
 const RQ = { orden: 'desc', filtro: 'abiertos', texto: '', lista: [], conteos: {}, destinos: null, det: null, urls: {}, timer: null, busq: null };
-const rqVe = () => !!S.perfil;   // todos ven los requerimientos (las cuadrillas solo los suyos, lo decide la base); solo participan quienes la base indique
+const rqVe = () => !!S.perfil && tiene('req_ver');   // todos ven los requerimientos (las cuadrillas solo los suyos, lo decide la base); solo participan quienes la base indique
 const rqLuzHtml = '<div class="rq-luz"><div class="rq-estela"></div><div class="rq-halo"></div><div class="rq-nucleo"></div></div>';
 const rqAbierto = (r) => !['cerrado', 'anulado'].includes(r.estado);
 function rqFecha(iso) {
