@@ -907,6 +907,8 @@ window.addEventListener('load', function(){
   .rq-mk.urg .rq-ring{ display:block; position:absolute; left:2px; top:1px; width:28px; height:28px; box-sizing:border-box; border-radius:50%; border:3px solid #e23b33; pointer-events:none; transform-origin:50% 50%; animation:rqPulso 1.6s ease-out infinite; }
   @keyframes rqPulso{ 0%{ transform:scale(.7); opacity:.95; } 100%{ transform:scale(2.3); opacity:0; } }
   @media (prefers-reduced-motion: reduce){ .rq-mk.urg .rq-ring{ animation:none; opacity:.6; } }
+  /* En modo requerimientos las fallas no se pueden pinchar: el clic pasa al catastro o al mapa */
+  body.rq-modo .leaflet-fallasPane-pane, body.rq-modo .leaflet-fallasPane-pane *{ pointer-events:none !important; }
   .rq-mapbar{ position:fixed; bottom:22px; left:50%; transform:translateX(-50%); z-index:5100; background:#6d3fc8; color:#fff; padding:4px 5px 4px 12px; border-radius:99px; font:700 12px/1 system-ui,sans-serif; box-shadow:0 3px 12px rgba(0,0,0,.35); display:flex; gap:6px; align-items:center; white-space:nowrap; }
   .rq-mapbar button{ border:0; border-radius:99px; padding:5px 9px; font:700 11.5px/1 system-ui,sans-serif; cursor:pointer; background:rgba(255,255,255,.92); color:#4a2a99; }
   .rq-mapbar button#rqMapaSalir{ background:#fff; color:#c1443c; }
@@ -2512,6 +2514,8 @@ function initMap(){
   map = L.map('map', {minZoom:12, maxZoom:21, zoomControl:false}).setView([-33.5384, -70.5973], 14);
   map.createPane('fallasPane');
   map.getPane('fallasPane').style.zIndex = 650; // por encima del markerPane (600), donde viven los símbolos de postes
+  map.createPane('rqPane');
+  map.getPane('rqPane').style.zIndex = 700;   // los símbolos de requerimientos siempre por encima de las fallas (650)
   map.createPane('inspeccionPane');
   map.getPane('inspeccionPane').style.zIndex = 660; // fallas de una inspección: por encima de símbolos (600) y de las demás fallas (650), para poder pincharlas
   map.createPane('empalmesPane');
@@ -13003,7 +13007,7 @@ function rqDibujarMapa(centrar, foco){
   if(RQ.capa){ map.removeLayer(RQ.capa); RQ.capa = null; }
   const g = L.layerGroup(), pts = [];
   (RQ.mapaLista || []).filter(r => r.lat != null && r.lng != null).forEach(r => {
-    L.marker([r.lat, r.lng], {icon: rqIcono(r), zIndexOffset: r.urgente ? 3000 : 2000, keyboard: false}).on('click', e => { L.DomEvent.stopPropagation(e); abrirRequerimientos(r.id); }).addTo(g);
+    L.marker([r.lat, r.lng], {icon: rqIcono(r), pane: 'rqPane', zIndexOffset: r.urgente ? 3000 : 2000, keyboard: false}).on('click', e => { L.DomEvent.stopPropagation(e); abrirRequerimientos(r.id); }).addTo(g);
     pts.push([r.lat, r.lng]);
   });
   g.addTo(map); RQ.capa = g;
@@ -13027,7 +13031,7 @@ async function rqRefrescarMapa(centrar, foco){
 }
 async function rqModoMapa(lat, lng, sinCentrar){
   rqCerrar();
-  RQ.mapa = true;
+  RQ.mapa = true; document.body.classList.add('rq-modo');
   if(!rqEl('rqMapaBar')){
     const b = document.createElement('div'); b.id = 'rqMapaBar'; b.className = 'rq-mapbar';
     b.innerHTML = '<span></span><button type="button" id="rqMapaSalir" title="Salir de requerimientos">✕ Salir</button>';
@@ -13038,7 +13042,7 @@ async function rqModoMapa(lat, lng, sinCentrar){
   await rqRefrescarMapa(lat == null && !sinCentrar, lat != null ? [lat, lng] : null);
 }
 function rqSalirMapa(){
-  RQ.mapa = false; if(RQ.capa){ map.removeLayer(RQ.capa); RQ.capa = null; }
+  RQ.mapa = false; document.body.classList.remove('rq-modo'); if(RQ.capa){ map.removeLayer(RQ.capa); RQ.capa = null; }
   const b = rqEl('rqMapaBar'); if(b) b.remove();
 }
 function rqVerMapa(lat, lng){ rqModoMapa(lat, lng); }
