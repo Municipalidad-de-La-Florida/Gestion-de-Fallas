@@ -12805,9 +12805,10 @@ function rqPintarLote(ls){
   const z = rqEl('rqLote'); if(!z) return;
   const sel = (ls || rqFilasVisibles()).filter(r => RQ.sel.has(r.id));
   if(!sel.length){ z.innerHTML = ''; return; }
-  const opts = (RQ.destinos && RQ.destinos.cuadrillas) || [], puedeAsig = sel.filter(r => (r.acciones || []).includes('asignar')), puedeUrg = sel.filter(r => (r.acciones || []).includes('urgente'));
+  const opts = (RQ.destinos && RQ.destinos.cuadrillas) || [], puedeAsig = sel.filter(r => (r.acciones || []).includes('asignar')), puedeUrg = sel.filter(r => (r.acciones || []).includes('urgente')), puedeDes = sel.filter(r => (r.acciones || []).includes('desasignar'));
   z.innerHTML = `<div class="rq-lote"><b>${sel.length} seleccionado${sel.length === 1 ? '' : 's'}</b>
     ${puedeAsig.length && opts.length ? `<select id="rqLoteSel"><option value="">Asignar a…</option>${opts.map(o => `<option value="${escAttr(o.id)}">${escHtml(o.nombre)}</option>`).join('')}</select><button type="button" class="rq-btn rq-p" id="rqLoteAsig">Asignar (${puedeAsig.length})</button>` : ''}
+    ${puedeDes.length ? `<button type="button" class="rq-btn" id="rqLoteDes">✖ Quitar asignación (${puedeDes.length})</button>` : ''}
     ${puedeUrg.length ? `<button type="button" class="rq-btn" id="rqLoteUrg">🔴 Marcar urgente (${puedeUrg.length})</button>` : ''}
     <button type="button" class="rq-lim" id="rqLoteLim">Limpiar</button></div>`;
   const aplicar = async (lista, accion, dest, btn) => {
@@ -12817,6 +12818,7 @@ function rqPintarLote(ls){
     if(fallo.length) alert('No se pudieron actualizar:\n' + fallo.join('\n'));
   };
   const a = rqEl('rqLoteAsig'); if(a) a.onclick = () => { const v = rqEl('rqLoteSel').value; if(!v){ rqAviso('Elige una cuadrilla'); return; } aplicar(puedeAsig, 'asignar', v, a); };
+  const d = rqEl('rqLoteDes'); if(d) d.onclick = () => { if(confirm(`¿Quitar la cuadrilla asignada a ${puedeDes.length} requerimiento${puedeDes.length === 1 ? '' : 's'}? Volverán a quedar derivados, sin cuadrilla.`)) aplicar(puedeDes, 'desasignar', null, d); };
   const u = rqEl('rqLoteUrg'); if(u) u.onclick = () => aplicar(puedeUrg, 'urgente', null, u);
   rqEl('rqLoteLim').onclick = () => { RQ.sel.clear(); rqPintarLista(); };
 }
