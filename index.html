@@ -908,7 +908,7 @@ window.addEventListener('load', function(){
   @keyframes rqPulso{ 0%{ transform:scale(.7); opacity:.95; } 100%{ transform:scale(2.3); opacity:0; } }
   @media (prefers-reduced-motion: reduce){ .rq-mk.urg .rq-ring{ animation:none; opacity:.6; } }
   /* En modo requerimientos las fallas no se pueden pinchar: el clic pasa al catastro o al mapa */
-  body.rq-modo .leaflet-fallasPane-pane, body.rq-modo .leaflet-fallasPane-pane *{ pointer-events:none !important; }
+  body.rq-modo .leaflet-fallas-pane, body.rq-modo .leaflet-fallas-pane *{ pointer-events:none !important; }   /* Leaflet nombra el panel «fallasPane» como .leaflet-fallas-pane */
   .rq-mapbar{ position:fixed; bottom:22px; left:50%; transform:translateX(-50%); z-index:5100; background:#6d3fc8; color:#fff; padding:4px 5px 4px 12px; border-radius:99px; font:700 12px/1 system-ui,sans-serif; box-shadow:0 3px 12px rgba(0,0,0,.35); display:flex; gap:6px; align-items:center; white-space:nowrap; }
   .rq-mapbar button{ border:0; border-radius:99px; padding:5px 9px; font:700 11.5px/1 system-ui,sans-serif; cursor:pointer; background:rgba(255,255,255,.92); color:#4a2a99; }
   .rq-mapbar button#rqMapaSalir{ background:#fff; color:#c1443c; }
