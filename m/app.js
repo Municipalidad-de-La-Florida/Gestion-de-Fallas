@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.21';
+const VERSION_APP = '2.14.22';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -4369,7 +4369,9 @@ function cqMapaPopup(lista) {
   el.querySelectorAll('.cqm-inf').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true; b.textContent = 'Informando…';
     try {
-      const r = await rpc('cuaderno_informar', { p_id: b.dataset.id, p_inspeccion_id: null });
+      let insp = null;   // con una inspección activa, la falla informada desde el mapa también entra a ella (igual que desde la ficha)
+      if (S.modo.tipo === 'inspeccion' && S.modo.fecha) { try { insp = (await contextoReporte()).p_inspeccion_id || null; } catch (e) { insp = null; } }
+      const r = await rpc('cuaderno_informar', { p_id: b.dataset.id, p_inspeccion_id: insp });
       if (r && r.ya_no_esta) toast('Esa anotación ya no existe.');
       else if (r && r.ya_informada) toast('Ya estaba informada · OS ' + r.ot);
       else toast('Falla informada · OS ' + (r && r.ot));
