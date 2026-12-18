@@ -5906,7 +5906,19 @@ async function generarInformeHistorial(btn){
     const filasCtx = datosContextoHistorial(h);
     // mapa pequeño a la derecha, datos a la izquierda
     let canvas = null;
-    if(h.geom){ try{ canvas = await renderMapaCanvas([{geom: h.geom, color: '#ff8a00', label: ''}], {w: 900, h: 640, padding: 60, zMax: 17}); }catch(e){ console.warn('Mapa del informe:', e); } }
+    if(h.geom && h.tipo === 'linea'){
+      // Circuito: solo la línea y sus puntos, encuadrado completo con el borde a 1,8 veces la extensión del circuito
+      try{
+        const items = [{geom: h.geom, color: '#ff8a00', label: ''}];
+        const nc = h.ctx && h.ctx.n_cliente;
+        if(nc){
+          const pts = await db.select('puntos_luminarios', `n_cliente=eq.${encodeURIComponent(nc)}&select=gid,geom&limit=2000`) || [];
+          pts.forEach(q => { let g = q.geom; if(typeof g === 'string'){ try{ g = JSON.parse(g); }catch(e){ g = null; } } if(g && g.type === 'Point' && Array.isArray(g.coordinates)) items.push({geom: g, color: '#1f5c45', label: ''}); });
+        }
+        const W = 900, H = 640, mx = W * (1 - 1 / 1.8) / 2, my = H * (1 - 1 / 1.8) / 2;
+        canvas = await renderMapaCanvas(items, {w: W, h: H, padding: mx, padTop: my, padBottom: my, zMax: 19, simple: true, radio: 6});
+      }catch(e){ console.warn('Mapa del informe (circuito):', e); }
+    }else if(h.geom){ try{ canvas = await renderMapaCanvas([{geom: h.geom, color: '#ff8a00', label: ''}], {w: 900, h: 640, padding: 60, zMax: 17}); }catch(e){ console.warn('Mapa del informe:', e); } }
     const wMapa = canvas ? 70 : 0, hMapa = 50;
     pdf.autoTable({startY: y, margin: {left: margen, right: margen + (canvas ? wMapa + 4 : 0)}, theme: 'plain', styles: {fontSize: 9, cellPadding: 1.2, textColor: [29, 43, 37]}, columnStyles: {0: {cellWidth: 36, textColor: [90, 100, 95]}, 1: {fontStyle: 'bold'}}, body: filasCtx});
     let yFin = pdf.lastAutoTable.finalY;
