@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.22';
+const VERSION_APP = '2.14.23';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -781,6 +781,7 @@ function salir(msg) {
   try { localStorage.removeItem(LS_PERFIL); localStorage.removeItem(LS_MODO); localStorage.removeItem(LS_FUNC); } catch (e) { /* */ }
   S.modo = { tipo: 'agregar', fecha: null, inspId: null };
   S.modoHist = false;
+  S.recOn = false; if (capaRec) capaRec.clearLayers();
   detenerGPS();
   clearInterval(S.timer);
   cerrarHoja();
@@ -1857,6 +1858,43 @@ function alternarModoHist(on) {
   if (S.modoHist) toast('Modo historial: toca un punto, circuito o falla para ver su historial.');
 }
 $('#navHist').addEventListener('click', () => { if (hojaAbierta) cerrarHoja(); alternarModoHist(); });
+
+/* --- Fallas recientes: anillo azul tenue sobre lo ingresado en los últimos 12 días (opcional, por usuario; solo app) --- */
+const REC_DIAS = 12, AZUL_REC = '#2563a8';
+let capaRec = null, recCache = { t: 0, feats: [] };
+async function pintarRecientes() {
+  if (!map) return;
+  if (!capaRec) {
+    map.createPane('recPane'); map.getPane('recPane').style.zIndex = 390; map.getPane('recPane').style.pointerEvents = 'none';   // bajo las fallas y sin tapar toques
+    capaRec = L.layerGroup().addTo(map);
+    map.on('zoomend', () => { if (S.recOn) pintarRecientes().catch(() => {}); });
+  }
+  if (!S.recOn) { capaRec.clearLayers(); return; }
+  if (Date.now() - recCache.t > 5 * 60000) {
+    const g = await rpc('fallas_geojson_periodo', { fecha_inicio: new Date(Date.now() - REC_DIAS * 86400000).toISOString(), fecha_fin: new Date(Date.now() + 86400000).toISOString() });
+    recCache = { t: Date.now(), feats: (g && g.features) || [] };
+  }
+  if (!S.recOn) return;   // se apagó mientras cargaba
+  capaRec.clearLayers();
+  const z = map.getZoom(), r = z >= 18 ? 18 : z >= 16 ? 14 : 10, vistos = new Set();
+  recCache.feats.forEach((f) => {
+    if (!f.geometry || (f.properties && f.properties.cascada)) return;
+    if (f.geometry.type === 'Point') {
+      const [lng, lat] = f.geometry.coordinates, k = lat + ',' + lng;
+      if (vistos.has(k)) return; vistos.add(k);
+      L.circleMarker([lat, lng], { pane: 'recPane', interactive: false, radius: r, color: AZUL_REC, weight: 1.8, opacity: 0.7, fillColor: AZUL_REC, fillOpacity: 0.16 }).addTo(capaRec);
+    } else {
+      L.geoJSON(f.geometry, { pane: 'recPane', interactive: false, style: { color: AZUL_REC, weight: 16, opacity: 0.25, lineCap: 'round', lineJoin: 'round' } }).addTo(capaRec);
+    }
+  });
+}
+function alternarRecientes(on) {
+  S.recOn = typeof on === 'boolean' ? on : !S.recOn;
+  $('#navRec').classList.toggle('sel', !!S.recOn);
+  pintarRecientes().catch((e) => { S.recOn = false; $('#navRec').classList.remove('sel'); if (capaRec) capaRec.clearLayers(); toast('No se pudieron cargar las fallas recientes: ' + e.message, 'error'); });
+  if (S.recOn) toast('Anillo azul: fallas ingresadas en los últimos ' + REC_DIAS + ' días.');
+}
+$('#navRec').addEventListener('click', () => { if (hojaAbierta) cerrarHoja(); alternarRecientes(); });
 async function hayFallaActiva(campo, gid) {
   // No se confía solo en "estado": también se revisa si ya existe una reparación registrada.
   const ex = await select('fallas', `${campo}=eq.${gid}&select=id,tipo_falla,estado,reparaciones(id)`);
@@ -3291,7 +3329,7 @@ const msgContrato = (e) => (/duplicate|unique|contratos_nombre/i.test(e.message)
 
 async function cargarUsuariosAdmin() {
   const [us, cs, rel, ns, pf, relM, conex, mants] = await Promise.all([
-    select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo,ver_cuaderno,req_crear,req_gestionar,req_ver&order=nombre.asc').catch(() => select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria&order=nombre.asc')),
+    select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo,ver_cuaderno,req_crear,req_gestionar,req_ver,ver_recientes&order=nombre.asc').catch(() => select('usuarios', 'select=id,nombre,rol,perfil,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion,puede_pasar_a_masivo&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria,ver_cuadrillas,ver_ubicacion&order=nombre.asc')).catch(() => select('usuarios', 'select=id,nombre,rol,email,notificador_externo_habilitado,foto_obligatoria&order=nombre.asc')),
     select('contratos', 'select=id,nombre,activo,defecto_para&order=nombre.asc').catch(() => []),
     select('usuario_contratos', 'select=usuario_id,contrato_id').catch(() => []),
     // fallas(count) con cascada=false: solo las fallas propias (órdenes), sin las filas en cascada de cada punto afectado
@@ -3864,7 +3902,7 @@ function editarUsuarioU(id) {
     const cont = $('#eHerr', h);
     if (u.rol === 'camion') { cont.innerHTML = ''; return; }
     const t = (k, tit, sub) => `<button type="button" class="u-tog ${u[k] ? 'on' : ''}" data-p="${k}" style="margin-top:8px"><span class="u-tx"><b>${tit}</b><span>${sub}</span></span><span class="u-sw ${u[k] ? 'on' : ''}"></span></button>`;
-    cont.innerHTML = `<div class="u-lbl" style="margin-top:14px">Herramientas</div>` + t('ver_cuadrillas', '🚚 Cuadrillas', 'Rendimiento de las cuadrillas por turno') + t('ver_ubicacion', '📍 Ubicación de camiones', 'Ver dónde están los camiones (permiso aparte)') + (u.ver_cuaderno !== undefined ? t('ver_cuaderno', '📓 Cuaderno', 'Anotar fallas en un cuaderno compartido, sin informarlas (solo app)') : '') + (u.req_crear !== undefined ? (u.req_ver !== undefined ? t('req_ver', '📋 Requerimientos: ver', 'Ver el módulo de Requerimientos (se activa solo con ingresar o gestionar)') : '') + t('req_crear', '📋 Requerimientos: ingresar', 'Crear requerimientos (retiro, instalación, despeje…) y dar el visto bueno') + t('req_gestionar', '📋 Requerimientos: gestionar', 'Recibir los derivados, asignarlos a una cuadrilla y revisar la ejecución') : '');
+    cont.innerHTML = `<div class="u-lbl" style="margin-top:14px">Herramientas</div>` + t('ver_cuadrillas', '🚚 Cuadrillas', 'Rendimiento de las cuadrillas por turno') + t('ver_ubicacion', '📍 Ubicación de camiones', 'Ver dónde están los camiones (permiso aparte)') + (u.ver_recientes !== undefined ? t('ver_recientes', '🔵 Fallas recientes', 'Botón «Recientes»: anillo azul sobre lo ingresado en los últimos 12 días (solo app)') : '') + (u.ver_cuaderno !== undefined ? t('ver_cuaderno', '📓 Cuaderno', 'Anotar fallas en un cuaderno compartido, sin informarlas (solo app)') : '') + (u.req_crear !== undefined ? (u.req_ver !== undefined ? t('req_ver', '📋 Requerimientos: ver', 'Ver el módulo de Requerimientos (se activa solo con ingresar o gestionar)') : '') + t('req_crear', '📋 Requerimientos: ingresar', 'Crear requerimientos (retiro, instalación, despeje…) y dar el visto bueno') + t('req_gestionar', '📋 Requerimientos: gestionar', 'Recibir los derivados, asignarlos a una cuadrilla y revisar la ejecución') : '');
   };
   pintarHerr();
   $('#eHerr', h).addEventListener('click', async (ev) => {
@@ -3876,6 +3914,7 @@ function editarUsuarioU(id) {
       if (!r || !r.length) throw new Error('No se guardó (¿falta ejecutar el SQL?)');
       u[k] = nuevo;
       if (id === S.perfil.id) { S.perfil[k] = nuevo; if (k === 'ver_ubicacion') S.perfil.ubic_col = true; if ((k === 'req_crear' || k === 'req_gestionar' || k === 'req_ver') && S.funciones) { if (nuevo) S.funciones.add(k); else S.funciones.delete(k); pintarModo(); }
+        if (k === 'ver_recientes' && S.funciones) { if (nuevo) S.funciones.add('fallas_recientes'); else S.funciones.delete('fallas_recientes'); pintarModo(); }
         if (k === 'ver_cuaderno' && S.funciones) { if (nuevo) S.funciones.add('cuaderno'); else S.funciones.delete('cuaderno'); pintarModo(); } }
       toast('Guardado', 'ok');
     } catch (e) { toast('No se pudo guardar: ' + e.message, 'error'); }
@@ -4082,17 +4121,17 @@ function cerrarPorTiempo() {
 setInterval(() => { if (S.perfil && vencioModo()) cerrarPorTiempo(); }, 30000);
 /* Botones de la barra inferior que el admin puede ocultar (solo en este teléfono) */
 const LS_NAV_OCULTOS = 'fm_nav_ocultos_v1';
-const NAV_OPCIONES = [['navLista', 'Activas'], ['navInspC3', 'Inspecciones'], ['navInsp', 'Inspección'], ['navCuad', 'Cuadrillas'], ['navCuaderno', 'Cuaderno'], ['navReq', 'Requerimientos'], ['navHist', 'Historial']];
+const NAV_OPCIONES = [['navLista', 'Activas'], ['navInspC3', 'Inspecciones'], ['navInsp', 'Inspección'], ['navCuad', 'Cuadrillas'], ['navCuaderno', 'Cuaderno'], ['navReq', 'Requerimientos'], ['navHist', 'Historial'], ['navRec', 'Recientes']];
 function navOcultos() { try { const v = JSON.parse(localStorage.getItem(LS_NAV_OCULTOS) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 // Qué botones opcionales tiene esta persona según sus funciones (antes de ocultar los que ella elija)
 function navDisponibles() {
-  const ok = { navLista: true, navInspC3: tiene('inspeccion_asignar_lote'), navInsp: tiene('informar_inspeccion'), navCuad: puedeCuadrillas(), navCuaderno: puedeCuaderno(), navReq: rqVe(), navHist: tiene('modo_historial') };
+  const ok = { navLista: true, navInspC3: tiene('inspeccion_asignar_lote'), navInsp: tiene('informar_inspeccion'), navCuad: puedeCuadrillas(), navCuaderno: puedeCuaderno(), navReq: rqVe(), navHist: tiene('modo_historial'), navRec: tiene('fallas_recientes') };
   return NAV_OPCIONES.filter(([id]) => ok[id]);
 }
 // «Botones de la barra» lo tienen los perfiles con 4 o más de esos botones
 const puedeOpcionesBarra = () => !!S.perfil && navDisponibles().length >= 4;
 // Barra inferior: máximo 4 botones + «Más». Lo que sobra pasa al menú «Más» (ver filasDesborde).
-const NAV_PRIORIDAD = ['navLista', 'navReq', 'navInsp', 'navCuad', 'navCuaderno', 'navInspC3', 'navHist'];
+const NAV_PRIORIDAD = ['navLista', 'navReq', 'navInsp', 'navCuad', 'navCuaderno', 'navInspC3', 'navHist', 'navRec'];
 function ajustarNav() {
   const nav = $('#navInferior'); if (!nav) return;
   $$('#navInferior .nav-fuera').forEach((b) => b.classList.remove('nav-fuera'));
@@ -4129,12 +4168,14 @@ function pintarModo() {
   $('#navCuad').hidden = !puedeCuadrillas();
   $('#navHist').hidden = !tiene('modo_historial');
   if (!tiene('modo_historial') && S.modoHist) alternarModoHist(false);
+  $('#navRec').hidden = !tiene('fallas_recientes');
   const puede = tiene('informar_inspeccion');
   const c = $('#chipModo'), n = $('#navInsp');
   n.hidden = !puede;
   pintarCuaderno();
   pintarReqNav(); rqContar();
   aplicarNavOcultos();
+  if ($('#navRec').hidden && S.recOn) alternarRecientes(false);   // sin permiso o con el botón oculto, el anillo se apaga
   ajustarNav();
   if (!puede) { c.hidden = true; return; }
   const on = S.modo.tipo === 'inspeccion';
