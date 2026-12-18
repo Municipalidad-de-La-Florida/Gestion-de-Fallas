@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.23';
+const VERSION_APP = '2.14.24';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -781,7 +781,7 @@ function salir(msg) {
   try { localStorage.removeItem(LS_PERFIL); localStorage.removeItem(LS_MODO); localStorage.removeItem(LS_FUNC); } catch (e) { /* */ }
   S.modo = { tipo: 'agregar', fecha: null, inspId: null };
   S.modoHist = false;
-  S.recOn = false; if (capaRec) capaRec.clearLayers(); $('#btnRecMapa').classList.remove('activo');
+  S.recOn = false; if (capaRec) capaRec.clearLayers(); if (recLin) recLin.poner([]); $('#btnRecMapa').classList.remove('activo');
   detenerGPS();
   clearInterval(S.timer);
   cerrarHoja();
@@ -1862,20 +1862,53 @@ $('#navHist').addEventListener('click', () => { if (hojaAbierta) cerrarHoja(); a
 /* --- Fallas recientes: anillo azul tenue sobre lo ingresado en los últimos 12 días (opcional, por usuario; solo app) --- */
 const REC_DIAS = 12, AZUL_REC = '#2563a8';
 let capaRec = null, recCache = { t: 0, feats: [] };
+// Circuitos recientes: una sola mancha azul con borde solo por fuera del conjunto (no por cada línea). Se dibuja en un canvas propio:
+// borde = franja de las líneas ensanchadas menos las líneas mismas; relleno = un único trazo (sin sumar transparencias al cruzarse).
+const RecLineas = L.Layer.extend({
+  initialize() { this._lineas = []; },
+  onAdd(m) {
+    this._c = L.DomUtil.create('canvas', '', m.getPane('recPane')); this._c.style.position = 'absolute'; this._c.style.pointerEvents = 'none';
+    this._b = document.createElement('canvas');
+    m.on('moveend zoomend resize', this._dibujar, this); m.on('zoomstart', this._ocultar, this);
+    this._dibujar();
+  },
+  onRemove(m) { m.off('moveend zoomend resize', this._dibujar, this); m.off('zoomstart', this._ocultar, this); L.DomUtil.remove(this._c); },
+  poner(lineas) { this._lineas = lineas; if (this._map) this._dibujar(); },
+  _ocultar() { if (this._c) this._c.style.visibility = 'hidden'; },
+  _dibujar() {
+    const m = this._map, c = this._c; if (!m || !c) return;
+    const s = m.getSize(), pad = s.multiplyBy(0.5).round(), w = s.x + pad.x * 2, h = s.y + pad.y * 2, k = Math.min(window.devicePixelRatio || 1, 2);
+    L.DomUtil.setPosition(c, m.containerPointToLayerPoint(pad.multiplyBy(-1)));
+    const b = this._b; c.width = b.width = Math.round(w * k); c.height = b.height = Math.round(h * k); c.style.width = w + 'px'; c.style.height = h + 'px';
+    const x = c.getContext('2d'), xb = b.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); xb.setTransform(k, 0, 0, k, 0, 0);
+    c.style.visibility = 'visible';
+    if (!this._lineas.length) return;
+    const pts = this._lineas.map((l) => l.map((ll) => m.latLngToContainerPoint(ll).add(pad)));
+    const trazar = (ctx) => { ctx.beginPath(); pts.forEach((l) => l.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))); };
+    const W = 14, B = 1.8;
+    xb.lineCap = xb.lineJoin = x.lineCap = x.lineJoin = 'round';
+    xb.strokeStyle = AZUL_REC; xb.lineWidth = W + 2 * B; trazar(xb); xb.stroke();
+    xb.globalCompositeOperation = 'destination-out'; xb.lineWidth = W; xb.stroke(); xb.globalCompositeOperation = 'source-over';
+    x.globalAlpha = 0.7; x.drawImage(b, 0, 0, w, h); x.globalAlpha = 1;
+    x.strokeStyle = 'rgba(37,99,168,0.32)'; x.lineWidth = W; trazar(x); x.stroke();
+  }
+});
+let recLin = null;
 async function pintarRecientes() {
   if (!map) return;
   if (!capaRec) {
     map.createPane('recPane'); map.getPane('recPane').style.zIndex = 390; map.getPane('recPane').style.pointerEvents = 'none';   // bajo las fallas y sin tapar toques
-    capaRec = L.layerGroup().addTo(map);
+    capaRec = L.layerGroup().addTo(map); recLin = new RecLineas().addTo(map);
     map.on('zoomend', () => { if (S.recOn) pintarRecientes().catch(() => {}); });
   }
-  if (!S.recOn) { capaRec.clearLayers(); return; }
+  if (!S.recOn) { capaRec.clearLayers(); recLin.poner([]); return; }
   if (Date.now() - recCache.t > 5 * 60000) {
     const g = await rpc('fallas_geojson_periodo', { fecha_inicio: new Date(Date.now() - REC_DIAS * 86400000).toISOString(), fecha_fin: new Date(Date.now() + 86400000).toISOString() });
     recCache = { t: Date.now(), feats: (g && g.features) || [] };
   }
   if (!S.recOn) return;   // se apagó mientras cargaba
   capaRec.clearLayers();
+  const lineas = [], aLL = (cs) => cs.map(([lng, lat]) => [lat, lng]);
   const z = map.getZoom(), r = z >= 18 ? 18 : z >= 16 ? 14 : 10, vistos = new Set();
   recCache.feats.forEach((f) => {
     if (!f.geometry || (f.properties && f.properties.cascada)) return;
@@ -1884,14 +1917,16 @@ async function pintarRecientes() {
       if (vistos.has(k)) return; vistos.add(k);
       L.circleMarker([lat, lng], { pane: 'recPane', interactive: false, radius: r, color: AZUL_REC, weight: 1.8, opacity: 0.7, fillColor: AZUL_REC, fillOpacity: 0.16 }).addTo(capaRec);
     } else {
-      L.geoJSON(f.geometry, { pane: 'recPane', interactive: false, style: { color: AZUL_REC, weight: 16, opacity: 0.25, lineCap: 'round', lineJoin: 'round' } }).addTo(capaRec);
+      const g = f.geometry;
+      if (g.type === 'LineString') lineas.push(aLL(g.coordinates)); else if (g.type === 'MultiLineString') g.coordinates.forEach((cs) => lineas.push(aLL(cs)));
     }
   });
+  recLin.poner(lineas);
 }
 function alternarRecientes(on) {
   S.recOn = typeof on === 'boolean' ? on : !S.recOn;
   const b = $('#btnRecMapa'); b.classList.toggle('activo', !!S.recOn); b.setAttribute('aria-pressed', S.recOn ? 'true' : 'false');
-  pintarRecientes().catch((e) => { S.recOn = false; $('#btnRecMapa').classList.remove('activo'); $('#btnRecMapa').setAttribute('aria-pressed', 'false'); if (capaRec) capaRec.clearLayers(); toast('No se pudieron cargar las fallas recientes: ' + e.message, 'error'); });
+  pintarRecientes().catch((e) => { S.recOn = false; $('#btnRecMapa').classList.remove('activo'); $('#btnRecMapa').setAttribute('aria-pressed', 'false'); if (capaRec) capaRec.clearLayers(); if (recLin) recLin.poner([]); toast('No se pudieron cargar las fallas recientes: ' + e.message, 'error'); });
   if (S.recOn) toast('Anillo azul: fallas ingresadas en los últimos ' + REC_DIAS + ' días.');
 }
 $('#btnRecMapa').addEventListener('click', () => { if (hojaAbierta) cerrarHoja(); alternarRecientes(); });
