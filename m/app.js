@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.20';
+const VERSION_APP = '2.14.21';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -4387,7 +4387,8 @@ function cqMapaPintar(items) {
       const g = L.geoJSON(it.geo, { pane: 'cqMapaPane', style: { color: '#7b3fe4', weight: 5, opacity: 0.9, dashArray: '9 7' }, pointToLayer: () => L.circleMarker([0, 0], { radius: 0, opacity: 0, fillOpacity: 0, interactive: false }) });
       g.bindPopup(() => cqMapaPopup([it]), { maxWidth: 300 });
       capas.push(g);
-    } else if (it.lat != null && it.lng != null) {
+    }
+    if (it.lat != null && it.lng != null) {   // también los circuitos llevan su pin 📓 (se agrupa con otras anotaciones en el mismo lugar)
       const k = it.lat.toFixed(5) + ',' + it.lng.toFixed(5);
       if (!grupos.has(k)) grupos.set(k, []);
       grupos.get(k).push(it);
