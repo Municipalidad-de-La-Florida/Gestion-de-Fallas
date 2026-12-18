@@ -361,8 +361,8 @@ window.addEventListener('load', function(){
   /* Pestaña "Inspecciones": selector de rango/ITO, tarjetas y detalle */
   .insp-rango-btn{border:1.5px solid var(--line); background:#fff; padding:6px 9px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;}
   .insp-rango-btn.active{border-color:var(--primary); background:var(--primary); color:#fff;}
-  .ana-rango-btn{border:1.5px solid var(--line); background:#fff; padding:6px 9px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;}
-  .ana-rango-btn.active{border-color:var(--primary); background:var(--primary); color:#fff;}
+  .ana-rango-btn,.hg-rango-btn{border:1.5px solid var(--line); background:#fff; padding:6px 9px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;}
+  .ana-rango-btn.active,.hg-rango-btn.active{border-color:var(--primary); background:var(--primary); color:#fff;}
   #selectorAnalisis input[type=date]{border:1.5px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12.5px; background:#fff; font-family:inherit;}
   .calor-ctl{display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:6px 0; font-size:12.5px;}
   .calor-ctl select{font-size:12.5px; padding:3px 6px;}
@@ -1293,6 +1293,7 @@ window.addEventListener('load', function(){
           <button id="tabPeriodo" style="display:none;">Día o período</button>
           <button id="tabInspecciones" style="display:none;">Inspecciones</button>
           <button id="tabAnalisis" style="display:none;">Informe Mensual</button>
+          <button id="tabHistograma" style="display:none;">Histograma</button>
         </div>
         <div id="selectorEstadoActual">
           <div style="display:flex; align-items:center; gap:8px;">
@@ -1383,6 +1384,26 @@ window.addEventListener('load', function(){
             <input type="date" id="fechaAnaInicio" style="flex:1; min-width:0;">
             <input type="date" id="fechaAnaFin" style="flex:1; min-width:0;">
           </div>
+        </div>
+        <div id="selectorHistograma" style="display:none;">
+          <div class="periodo-row" style="margin-bottom:6px;">
+            <span class="periodo-lbl">Ingresadas en los últimos</span>
+            <button class="hg-rango-btn" data-d="7">7 días</button>
+            <button class="hg-rango-btn active" data-d="30">30 días</button>
+            <button class="hg-rango-btn" data-d="90">90 días</button>
+          </div>
+          <div class="hint">O elige un rango manual (fecha en que se informó la falla):</div>
+          <div style="display:flex; gap:6px; margin:6px 0 10px;">
+            <input type="date" id="fechaHgIni" style="flex:1; min-width:0;">
+            <input type="date" id="fechaHgFin" style="flex:1; min-width:0;">
+          </div>
+          <div class="hint">Sin marcar nada en un grupo = se incluyen todos.</div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px 18px; margin:8px 0 4px;">
+            <div><b style="font-size:12px;">Contratos</b><div id="hgContratos" style="display:flex; flex-direction:column; gap:3px; margin-top:4px; font-size:12.5px;"></div></div>
+            <div><b style="font-size:12px;">Elemento</b><div id="hgGeom" style="display:flex; flex-direction:column; gap:3px; margin-top:4px; font-size:12.5px;"></div></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><b style="font-size:12px;">Tipos de falla</b><span><button type="button" id="hgTiposTodos" class="chip-estado">Marcar todos</button> <button type="button" id="hgTiposNinguno" class="chip-estado">Quitar</button></span></div>
+          <div id="hgTipos" style="max-height:170px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:6px 8px; margin-top:4px; font-size:12.5px; display:flex; flex-direction:column; gap:3px;"></div>
         </div>
       </div>
       <div id="filtrosEstBar" style="display:none; flex-wrap:wrap; gap:8px 14px; padding:0 18px 10px; border-bottom:1px solid var(--line);">
@@ -5647,7 +5668,7 @@ function actualizarLayoutStats(){
   div.addEventListener('pointerup', soltar); div.addEventListener('pointercancel', soltar);
   div.addEventListener('dblclick', () => { poner(55); try{ localStorage.removeItem(CLAVE); }catch(e){} if(typeof map !== 'undefined' && map) map.invalidateSize(); });
 })();
-['tabEstadoActual','tabSuministro','tabDia','tabPeriodo','tabInspecciones','tabAnalisis'].forEach(id => new MutationObserver(actualizarLayoutStats).observe(document.getElementById(id), {attributes:true, attributeFilter:['class']}));
+['tabEstadoActual','tabSuministro','tabDia','tabPeriodo','tabInspecciones','tabAnalisis','tabHistograma'].forEach(id => new MutationObserver(actualizarLayoutStats).observe(document.getElementById(id), {attributes:true, attributeFilter:['class']}));
 function mostrarSidebarStats(){
   document.getElementById('sidebarNormal').style.display = 'none';
   document.getElementById('sidebarStats').style.display = 'flex';
@@ -5657,6 +5678,7 @@ function mostrarSidebarStats(){
   document.getElementById('tabInspecciones').style.display = tiene('estadisticas_inspecciones') ? '' : 'none';
   // El Análisis solo lo ven admin e ito2 (la base de datos también lo exige).
   document.getElementById('tabAnalisis').style.display = tiene('analisis') ? '' : 'none';
+  document.getElementById('tabHistograma').style.display = tiene('analisis') ? '' : 'none';
   // Suministro (Enel): lo ve quien ve el indicador del mapa, mientras la lectura de Enel esté encendida y haya dato
   document.getElementById('tabSuministro').style.display = (tiene('suministro_indicador') && suminActivo && suminDato) ? '' : 'none';
   if(!tiene('estadisticas') && tiene('inspecciones_todas')){
@@ -5665,6 +5687,7 @@ function mostrarSidebarStats(){
     document.getElementById('tabEstadoActual').style.display = 'none';
     document.getElementById('tabInspecciones').style.display = '';
     document.getElementById('tabAnalisis').style.display = 'none';
+    document.getElementById('tabHistograma').style.display = 'none';
     document.getElementById('tabInspecciones').click();
     return;
   }
@@ -5677,6 +5700,7 @@ function mostrarSidebarStats(){
 }
 function ocultarSidebarStats(){
   salirTabSuministro();
+  salirTabHistograma();
   if(document.getElementById('tabInspecciones').classList.contains('active') || document.getElementById('tabAnalisis').classList.contains('active')){
     salirTabInspecciones();
     salirTabAnalisis();
@@ -7006,6 +7030,7 @@ function pintarFiltrosEst(){
       `<button type="button" class="chip-estado ${FILTROS_EST.asignadores.size ? '' : 'activo'}" onclick="fijarFiltroEst('asignador','__todos')">Todos</button>` +
       asignadoresEst.map(u => `<button type="button" class="chip-estado ${FILTROS_EST.asignadores.has(u.id) ? 'activo' : ''}" onclick="fijarFiltroEst('asignador','${u.id}')">${escHtml(u.nombre)}</button>`).join('');
   } else cont.style.display = 'none';
+  if(document.getElementById('tabHistograma').classList.contains('active')) cont.style.display = 'none';
   const wrap = document.getElementById('filtrosEstItoWrap');
   wrap.style.display = enAna ? 'flex' : 'none';
   if(enAna && itosEst){
@@ -8178,6 +8203,123 @@ document.querySelectorAll('.ana-rango-btn').forEach(b => b.onclick = () => selec
 });
 // "Estado actual" también actualiza qué filtros se muestran
 { const el = document.getElementById('tabEstadoActual'), previo = el.onclick; el.onclick = function(ev){ const r = previo.call(this, ev); actualizarBarraFiltrosEst(); return r; }; }
+
+// ---------- HISTOGRAMA de fallas reparadas: cuántas se repararon en 0–1, 1–2 … 6–7 días y 7 o más (desde que se informaron) ----------
+const HG = {contratos: new Set(), geom: new Set(), tipos: new Set(), dias: 30, req: 0, listo: false};
+function hgTiposLista(){
+  const m = new Map();
+  [...CATALOGO_FALLAS_PUNTO, ...CATALOGO_FALLAS_CIRCUITO].forEach(x => m.set(x.c, x.d));
+  if(!m.has('OTRO')) m.set('OTRO', 'Otro');
+  return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+}
+function hgCasilla(grupo, valor, texto, marcado){
+  return `<label style="display:flex; gap:6px; align-items:center; cursor:pointer;"><input type="checkbox" data-hg="${grupo}" value="${escHtml(valor)}" ${marcado ? 'checked' : ''}> <span>${texto}</span></label>`;
+}
+async function hgPintarFiltros(){
+  await asegurarContratos();
+  document.getElementById('hgContratos').innerHTML = CONTRATOS_ACTIVOS.map(c => hgCasilla('contratos', c.id, escHtml(c.nombre), HG.contratos.has(c.id))).join('') || '<span class="hint">Sin contratos</span>';
+  document.getElementById('hgGeom').innerHTML = hgCasilla('geom', 'punto', 'Puntos', HG.geom.has('punto')) + hgCasilla('geom', 'linea', 'Circuitos', HG.geom.has('linea'));
+  document.getElementById('hgTipos').innerHTML = hgTiposLista().map(([c, d]) => hgCasilla('tipos', c, `<b>${escHtml(c)}</b> · ${escHtml(d)}`, HG.tipos.has(c))).join('');
+}
+function hgFechasPorDias(n){
+  const fin = hoyChileStr();
+  document.getElementById('fechaHgFin').value = fin;
+  document.getElementById('fechaHgIni').value = sumarDiasStr(fin, -(n - 1));
+}
+async function cargarHistograma(){
+  const content = document.getElementById('statsContent');
+  const ini = document.getElementById('fechaHgIni').value, fin = document.getElementById('fechaHgFin').value;
+  if(!ini || !fin){ content.innerHTML = '<div class="empty-state">Elige un rango de fechas.</div>'; return; }
+  if(ini > fin){ content.innerHTML = '<div class="empty-state">La fecha de inicio no puede ser posterior a la de fin.</div>'; return; }
+  const req = ++HG.req;
+  content.innerHTML = '<div class="empty-state">Cargando...</div>';
+  try{
+    const arr = s => s.size ? [...s] : null;
+    const d = await db.rpc('histograma_reparadas', {
+      p_inicio: fechaChileLocal(ini, 0, 0, 0).toISOString(),
+      p_fin: fechaChileLocal(sumarDiasStr(fin, 1), 0, 0, 0).toISOString(),
+      p_contratos: arr(HG.contratos), p_tipos: arr(HG.tipos), p_geom: arr(HG.geom)
+    });
+    if(req !== HG.req) return;
+    if(!d){ content.innerHTML = '<div class="empty-state">No tienes permiso para ver este histograma.</div>'; return; }
+    renderHistograma(d, ini, fin);
+  }catch(e){
+    if(req !== HG.req) return;
+    content.innerHTML = '<div class="empty-state">No se pudo cargar el histograma: ' + escHtml(e.message || String(e)) + '<br><small>¿Ejecutaste sql/2026-12-histograma-reparadas.sql en Supabase?</small></div>';
+  }
+}
+function renderHistograma(d, ini, fin){
+  const bins = d.bins || [], total = d.total || 0;
+  const etiquetas = ['0–1', '1–2', '2–3', '3–4', '4–5', '5–6', '6–7', '7 o más'];
+  const max = Math.max(1, ...bins);
+  const paso = Math.pow(10, Math.floor(Math.log10(max))), tope = Math.ceil(max / paso) * paso, ticks = 4;
+  const W = 380, H = 230, ml = 38, mr = 8, mt = 16, mb = 44, iw = W - ml - mr, ih = H - mt - mb, bw = iw / 8;
+  let g = '';
+  for(let t = 0; t <= ticks; t++){
+    const v = Math.round(tope * t / ticks), y = mt + ih - ih * t / ticks;
+    g += `<line x1="${ml}" y1="${y}" x2="${W - mr}" y2="${y}" stroke="#d5ddd8" stroke-width="1"/><text x="${ml - 5}" y="${y + 3.5}" text-anchor="end" font-size="10" fill="#5b6a63">${v}</text>`;
+  }
+  bins.forEach((n, k) => {
+    const h = ih * n / tope, x = ml + k * bw + bw * 0.14, w = bw * 0.72, y = mt + ih - h;
+    g += `<rect x="${x}" y="${y}" width="${w}" height="${Math.max(h, 0)}" rx="2" fill="${k === 7 ? '#b4532a' : '#2563a8'}"><title>${etiquetas[k]} días: ${n} fallas</title></rect>`;
+    g += `<text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1d2b25">${n}</text>`;
+    g += `<text x="${x + w / 2}" y="${mt + ih + 14}" text-anchor="middle" font-size="10.5" fill="#1d2b25">${etiquetas[k]}</text>`;
+  });
+  g += `<text x="${ml + iw / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5b6a63">Días desde que se informó hasta que se reparó</text>`;
+  g += `<text transform="translate(11 ${mt + ih / 2}) rotate(-90)" text-anchor="middle" font-size="11" fill="#5b6a63">Fallas reparadas</text>`;
+  const pct = n => total ? Math.round(1000 * n / total) / 10 : 0;
+  const hasta1 = bins[0] || 0, sobre7 = bins[7] || 0;
+  const nom = (set, f) => set.size ? [...set].map(f).join(', ') : 'todos';
+  const resumen = `Contratos: ${nom(HG.contratos, id => escHtml(CONTRATOS_MAPA[id] || id))} · Elemento: ${nom(HG.geom, x => x === 'punto' ? 'puntos' : 'circuitos')} · Tipos: ${nom(HG.tipos, escHtml)}`;
+  document.getElementById('statsContent').innerHTML = `
+    <h3 style="margin:4px 0 2px;">Histograma de fallas reparadas</h3>
+    <div class="hint" style="margin-bottom:8px;">Ingresadas entre el ${escHtml(ini.split('-').reverse().join('-'))} y el ${escHtml(fin.split('-').reverse().join('-'))}. ${resumen}</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%; max-width:640px; height:auto; display:block;" role="img" aria-label="Histograma de fallas reparadas por días hasta la reparación">${g}</svg>
+    <div style="display:flex; flex-wrap:wrap; gap:8px 22px; margin:10px 0 4px; font-size:13px;">
+      <span><b>${total}</b> fallas reparadas</span>
+      <span><b>${pct(hasta1)}%</b> en menos de 1 día</span>
+      <span><b>${pct(sobre7)}%</b> en 7 días o más</span>
+    </div>
+    ${d.sin_fecha ? `<div class="hint">${d.sin_fecha} reparada${d.sin_fecha === 1 ? '' : 's'} sin fecha de reparación válida: no se cuentan.</div>` : ''}
+    <div class="hint" style="margin-top:6px;">Cuenta solo fallas con estado reparada (sin los puntos que se reparan junto con su circuito).</div>`;
+}
+function salirTabHistograma(){
+  const tab = document.getElementById('tabHistograma');
+  if(!tab || !tab.classList.contains('active')) return;
+  tab.classList.remove('active');
+  document.getElementById('selectorHistograma').style.display = 'none';
+  document.getElementById('descargarPdfBtn').style.display = 'flex';
+  HG.req++;
+}
+document.getElementById('tabHistograma').onclick = () => {
+  salirTabEstadoActual(); salirTabSuministro(); salirTabInspecciones(); salirTabAnalisis();
+  ['tabDia', 'tabPeriodo', 'tabInspecciones', 'tabAnalisis'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById('tabHistograma').classList.add('active');
+  ['selectorDia', 'selectorPeriodo', 'selectorInspecciones', 'selectorAnalisis'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('selectorHistograma').style.display = 'block';
+  document.getElementById('descargarPdfBtn').style.display = 'none';
+  ocultarCapaActivas();
+  limpiarCapaPeriodo();
+  if(!HG.listo){ HG.listo = true; hgFechasPorDias(HG.dias); }
+  hgPintarFiltros().then(() => { actualizarBarraFiltrosEst(); cargarHistograma(); });
+};
+// Al pulsar cualquier otra pestaña se cierra esta (el contenedor lo ve antes que el botón pulsado)
+document.getElementById('tabEstadoActual').parentElement.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if(b && b.id !== 'tabHistograma') salirTabHistograma();
+}, true);
+document.querySelectorAll('.hg-rango-btn').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.hg-rango-btn').forEach(x => x.classList.toggle('active', x === b));
+  HG.dias = +b.dataset.d; hgFechasPorDias(HG.dias); cargarHistograma();
+});
+['fechaHgIni', 'fechaHgFin'].forEach(id => { document.getElementById(id).onchange = () => { document.querySelectorAll('.hg-rango-btn').forEach(x => x.classList.remove('active')); cargarHistograma(); }; });
+document.getElementById('selectorHistograma').addEventListener('change', ev => {
+  const c = ev.target.closest('input[data-hg]'); if(!c) return;
+  const set = HG[c.dataset.hg]; if(c.checked) set.add(c.value); else set.delete(c.value);
+  cargarHistograma();
+});
+document.getElementById('hgTiposTodos').onclick = () => { hgTiposLista().forEach(([c]) => HG.tipos.add(c)); hgPintarFiltros(); cargarHistograma(); };
+document.getElementById('hgTiposNinguno').onclick = () => { HG.tipos.clear(); hgPintarFiltros(); cargarHistograma(); };
 
 async function cargarAnalisis(){
   const content = document.getElementById('statsContent');
