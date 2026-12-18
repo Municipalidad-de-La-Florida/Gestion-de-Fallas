@@ -8,7 +8,7 @@
 
 const SUPABASE_URL = 'https://rcwtqvhssgtufgypnobn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7DTKNsCtPUlaQVDhiwVtoA_o5A_dIcu';
-const VERSION_APP = '2.14.24';
+const VERSION_APP = '2.14.25';
 
 /* --- Tema: Automático (sigue al teléfono) / Claro / Oscuro --- */
 function temaGuardado() { try { return localStorage.getItem('fm_tema') || 'auto'; } catch (e) { return 'auto'; } }
@@ -1887,7 +1887,9 @@ const RecLineas = L.Layer.extend({
     const trazar = (ctx) => { ctx.beginPath(); pts.forEach((l) => l.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))); };
     const W = 14, B = 1.8;
     xb.lineCap = xb.lineJoin = x.lineCap = x.lineJoin = 'round';
-    xb.strokeStyle = AZUL_REC; xb.lineWidth = W + 2 * B; trazar(xb); xb.stroke();
+    // Borde punteado: la franja exterior se traza en tramos (cada línea con su propio ritmo) y en los extremos queda un arco continuo
+    xb.strokeStyle = xb.fillStyle = AZUL_REC; xb.lineWidth = W + 2 * B; xb.lineCap = 'butt'; xb.setLineDash([8, 6]); trazar(xb); xb.stroke(); xb.setLineDash([]); xb.lineCap = 'round';
+    pts.forEach((l) => { if (l.length) [l[0], l[l.length - 1]].forEach((p) => { xb.beginPath(); xb.arc(p.x, p.y, W / 2 + B, 0, 6.2832); xb.fill(); }); });
     xb.globalCompositeOperation = 'destination-out'; xb.lineWidth = W; xb.stroke(); xb.globalCompositeOperation = 'source-over';
     x.globalAlpha = 0.7; x.drawImage(b, 0, 0, w, h); x.globalAlpha = 1;
     x.strokeStyle = 'rgba(37,99,168,0.32)'; x.lineWidth = W; trazar(x); x.stroke();
