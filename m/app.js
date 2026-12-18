@@ -4175,6 +4175,7 @@ function pintarModo() {
   pintarCuaderno();
   pintarReqNav(); rqContar();
   aplicarNavOcultos();
+  cqMapaIniciar();   // el botón del Cuaderno en el mapa sigue al de la barra
   if ($('#btnRecMapa').hidden && S.recOn) alternarRecientes(false);   // sin permiso o con el botón oculto, el anillo se apaga
   ajustarNav();
   if (!puede) { c.hidden = true; return; }
@@ -4373,18 +4374,23 @@ async function cargarCuaderno(mas) {
 // ===== Cuaderno en el mapa (solo administrador): puntos y circuitos anotados, en morado =====
 let cqMapaVer = false, cqMapaCtl = null, cqMapaLayer = null, cqMapaBusy = false;
 try { cqMapaVer = localStorage.getItem('fa_cq_mapa') === '1'; } catch (e) { cqMapaVer = false; }
-function cqMapaPuede() { return (rol() === 'admin' && tiene('cuaderno')); }
+// Vinculado al botón «Cuaderno» de la barra: si ese botón está habilitado y visible, aparece el del mapa; si se oculta, desaparece y se quitan las notas
+function cqMapaPuede() { const n = document.getElementById('navCuaderno'); return rol() === 'admin' && tiene('cuaderno') && !!n && !n.hidden; }
 function cqMapaIniciar() {
-  if (!map || cqMapaCtl || !cqMapaPuede()) return;
-  const b = document.getElementById('btnCuadMapa'); if (!b) return;
-  b.hidden = false; cqMapaCtl = b;
-  b.addEventListener('click', () => { cqMapaVer = !cqMapaVer; try { localStorage.setItem('fa_cq_mapa', cqMapaVer ? '1' : '0'); } catch (e) {} cqMapaPintarBtn(); cqMapaCargar(); });
-  cqMapaPintarBtn(); cqMapaCargar();
+  const b = document.getElementById('btnCuadMapa'); if (!b || !map) return;
+  if (!cqMapaPuede()) { b.hidden = true; cqMapaQuitar(); return; }
+  const estabaOculto = b.hidden; b.hidden = false;
+  if (!cqMapaCtl) {
+    cqMapaCtl = b;
+    b.addEventListener('click', () => { cqMapaVer = !cqMapaVer; try { localStorage.setItem('fa_cq_mapa', cqMapaVer ? '1' : '0'); } catch (e) {} cqMapaPintarBtn(); cqMapaCargar(); });
+  }
+  cqMapaPintarBtn(); if (estabaOculto) cqMapaCargar();
 }
 function cqMapaPintarBtn() { const b = cqMapaCtl; if (b) { b.classList.toggle('activo', cqMapaVer); b.setAttribute('aria-pressed', cqMapaVer ? 'true' : 'false'); } }
 function cqMapaQuitar() { if (cqMapaLayer && map) map.removeLayer(cqMapaLayer); cqMapaLayer = null; }
 async function cqMapaCargar() {
   if (!map || !cqMapaCtl) return;
+  if (cqMapaCtl.hidden) { cqMapaQuitar(); return; }
   if (!cqMapaVer) { cqMapaQuitar(); return; }
   if (cqMapaBusy) return; cqMapaBusy = true;
   try {
