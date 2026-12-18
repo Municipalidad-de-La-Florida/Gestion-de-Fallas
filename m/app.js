@@ -781,7 +781,7 @@ function salir(msg) {
   try { localStorage.removeItem(LS_PERFIL); localStorage.removeItem(LS_MODO); localStorage.removeItem(LS_FUNC); } catch (e) { /* */ }
   S.modo = { tipo: 'agregar', fecha: null, inspId: null };
   S.modoHist = false;
-  S.recOn = false; if (capaRec) capaRec.clearLayers();
+  S.recOn = false; if (capaRec) capaRec.clearLayers(); $('#btnRecMapa').classList.remove('activo');
   detenerGPS();
   clearInterval(S.timer);
   cerrarHoja();
@@ -1890,11 +1890,11 @@ async function pintarRecientes() {
 }
 function alternarRecientes(on) {
   S.recOn = typeof on === 'boolean' ? on : !S.recOn;
-  $('#navRec').classList.toggle('sel', !!S.recOn);
-  pintarRecientes().catch((e) => { S.recOn = false; $('#navRec').classList.remove('sel'); if (capaRec) capaRec.clearLayers(); toast('No se pudieron cargar las fallas recientes: ' + e.message, 'error'); });
+  const b = $('#btnRecMapa'); b.classList.toggle('activo', !!S.recOn); b.setAttribute('aria-pressed', S.recOn ? 'true' : 'false');
+  pintarRecientes().catch((e) => { S.recOn = false; $('#btnRecMapa').classList.remove('activo'); $('#btnRecMapa').setAttribute('aria-pressed', 'false'); if (capaRec) capaRec.clearLayers(); toast('No se pudieron cargar las fallas recientes: ' + e.message, 'error'); });
   if (S.recOn) toast('Anillo azul: fallas ingresadas en los últimos ' + REC_DIAS + ' días.');
 }
-$('#navRec').addEventListener('click', () => { if (hojaAbierta) cerrarHoja(); alternarRecientes(); });
+$('#btnRecMapa').addEventListener('click', () => { if (hojaAbierta) cerrarHoja(); alternarRecientes(); });
 async function hayFallaActiva(campo, gid) {
   // No se confía solo en "estado": también se revisa si ya existe una reparación registrada.
   const ex = await select('fallas', `${campo}=eq.${gid}&select=id,tipo_falla,estado,reparaciones(id)`);
@@ -4121,17 +4121,17 @@ function cerrarPorTiempo() {
 setInterval(() => { if (S.perfil && vencioModo()) cerrarPorTiempo(); }, 30000);
 /* Botones de la barra inferior que el admin puede ocultar (solo en este teléfono) */
 const LS_NAV_OCULTOS = 'fm_nav_ocultos_v1';
-const NAV_OPCIONES = [['navLista', 'Activas'], ['navInspC3', 'Inspecciones'], ['navInsp', 'Inspección'], ['navCuad', 'Cuadrillas'], ['navCuaderno', 'Cuaderno'], ['navReq', 'Requerimientos'], ['navHist', 'Historial'], ['navRec', 'Recientes']];
+const NAV_OPCIONES = [['navLista', 'Activas'], ['navInspC3', 'Inspecciones'], ['navInsp', 'Inspección'], ['navCuad', 'Cuadrillas'], ['navCuaderno', 'Cuaderno'], ['navReq', 'Requerimientos'], ['navHist', 'Historial'], ['btnRecMapa', 'Recientes (anillo azul, a la derecha del mapa)']];
 function navOcultos() { try { const v = JSON.parse(localStorage.getItem(LS_NAV_OCULTOS) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 // Qué botones opcionales tiene esta persona según sus funciones (antes de ocultar los que ella elija)
 function navDisponibles() {
-  const ok = { navLista: true, navInspC3: tiene('inspeccion_asignar_lote'), navInsp: tiene('informar_inspeccion'), navCuad: puedeCuadrillas(), navCuaderno: puedeCuaderno(), navReq: rqVe(), navHist: tiene('modo_historial'), navRec: tiene('fallas_recientes') };
+  const ok = { navLista: true, navInspC3: tiene('inspeccion_asignar_lote'), navInsp: tiene('informar_inspeccion'), navCuad: puedeCuadrillas(), navCuaderno: puedeCuaderno(), navReq: rqVe(), navHist: tiene('modo_historial'), btnRecMapa: tiene('fallas_recientes') };
   return NAV_OPCIONES.filter(([id]) => ok[id]);
 }
 // «Botones de la barra» lo tienen los perfiles con 4 o más de esos botones
-const puedeOpcionesBarra = () => !!S.perfil && navDisponibles().length >= 4;
+const puedeOpcionesBarra = () => !!S.perfil && (navDisponibles().length >= 4 || tiene('fallas_recientes'));
 // Barra inferior: máximo 4 botones + «Más». Lo que sobra pasa al menú «Más» (ver filasDesborde).
-const NAV_PRIORIDAD = ['navLista', 'navReq', 'navInsp', 'navCuad', 'navCuaderno', 'navInspC3', 'navHist', 'navRec'];
+const NAV_PRIORIDAD = ['navLista', 'navReq', 'navInsp', 'navCuad', 'navCuaderno', 'navInspC3', 'navHist'];
 function ajustarNav() {
   const nav = $('#navInferior'); if (!nav) return;
   $$('#navInferior .nav-fuera').forEach((b) => b.classList.remove('nav-fuera'));
@@ -4153,7 +4153,7 @@ function aplicarNavOcultos() {
 }
 function abrirOpcionesBarra() {
   const oc = navOcultos();
-  const h = abrirHoja(`<h2>Botones de la barra</h2><div class="hint">Elige cuáles se muestran abajo. Solo cambia en este teléfono. «Mapa» y «Más» siempre están.</div>
+  const h = abrirHoja(`<h2>Botones de la barra</h2><div class="hint">Elige cuáles botones se muestran (abajo y a la derecha del mapa). Solo cambia en este teléfono. «Mapa» y «Más» siempre están.</div>
     <div class="m-lista">${navDisponibles().map(([id, t]) => `<label class="m-fila" style="cursor:pointer"><span class="t">${t}</span><input type="checkbox" data-nav="${id}" ${oc.includes(id) ? '' : 'checked'} style="width:22px;height:22px"></label>`).join('')}</div>`);
   $$('[data-nav]', h).forEach((c) => c.addEventListener('change', () => {
     const o = new Set(navOcultos());
@@ -4168,14 +4168,14 @@ function pintarModo() {
   $('#navCuad').hidden = !puedeCuadrillas();
   $('#navHist').hidden = !tiene('modo_historial');
   if (!tiene('modo_historial') && S.modoHist) alternarModoHist(false);
-  $('#navRec').hidden = !tiene('fallas_recientes');
+  $('#btnRecMapa').hidden = !tiene('fallas_recientes');
   const puede = tiene('informar_inspeccion');
   const c = $('#chipModo'), n = $('#navInsp');
   n.hidden = !puede;
   pintarCuaderno();
   pintarReqNav(); rqContar();
   aplicarNavOcultos();
-  if ($('#navRec').hidden && S.recOn) alternarRecientes(false);   // sin permiso o con el botón oculto, el anillo se apaga
+  if ($('#btnRecMapa').hidden && S.recOn) alternarRecientes(false);   // sin permiso o con el botón oculto, el anillo se apaga
   ajustarNav();
   if (!puede) { c.hidden = true; return; }
   const on = S.modo.tipo === 'inspeccion';

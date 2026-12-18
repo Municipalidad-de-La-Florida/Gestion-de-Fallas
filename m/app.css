@@ -74,6 +74,7 @@ main{ flex:1 1 auto; position:relative; min-height:0; }
 .fab3{ bottom:calc(var(--safe-b) + 196px); }
 .fab4{ bottom:calc(var(--safe-b) + 252px); }
 .fab5{ bottom:calc(var(--safe-b) + 308px); }
+.fab6{ bottom:calc(var(--safe-b) + 364px); }
 .fab[hidden]{ display:none; }
 
 #navInferior{ position:absolute; z-index:800; left:14px; right:14px; bottom:calc(var(--safe-b) + 12px); height:58px; display:flex; align-items:center; gap:4px; padding:0 6px; background:#fff; border-radius:20px; box-shadow:0 6px 22px rgba(0,0,0,.2); }
