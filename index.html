@@ -334,6 +334,38 @@ window.addEventListener('load', function(){
   .modal-card h2{margin:0 0 14px; font-size:17px;}
   .modal-card h3{font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); margin:20px 0 10px;}
   .modal-card .close-x{position:absolute; top:14px; right:16px; font-size:20px;}
+  .hg-panel{padding-top:8px;}
+  .hg-fila{display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:10px;}
+  .hg-seg{display:inline-flex; border:1.5px solid var(--line); border-radius:10px; overflow:hidden; background:#fff;}
+  .hg-seg .hg-rango-btn{border:0; border-radius:0; border-right:1px solid var(--line); padding:7px 14px; background:transparent; font-size:12.5px; font-weight:600; cursor:pointer; color:var(--ink);}
+  .hg-seg .hg-rango-btn:last-child{border-right:0;}
+  .hg-seg .hg-rango-btn.active{background:var(--primary); color:#fff;}
+  .hg-fechas{display:inline-flex; align-items:center; gap:6px; color:var(--ink-soft);}
+  .hg-fechas input{min-width:0; width:auto; padding:5px 8px; border:1.5px solid var(--line); border-radius:8px; font-size:12.5px;}
+  .hg-ayuda{font-size:11.5px; color:var(--ink-soft);}
+  .hg-grupo{display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;}
+  .hg-etq{font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--ink-soft);}
+  .hg-chips{display:inline-flex; flex-wrap:wrap; gap:6px;}
+  .hg-chip{display:inline-flex; cursor:pointer; margin:0;}
+  .hg-chip input{position:absolute; opacity:0; pointer-events:none;}
+  .hg-chip span{display:inline-flex; align-items:center; gap:5px; padding:5px 11px; border:1.5px solid var(--line); border-radius:999px; background:#fff; font-size:12.5px; font-weight:600; color:var(--ink); transition:background .12s,border-color .12s;}
+  .hg-chip:hover span{border-color:#9db5a8;}
+  .hg-chip input:focus-visible + span{outline:2px solid var(--primary); outline-offset:2px;}
+  .hg-chip input:checked + span{background:var(--primary); border-color:var(--primary); color:#fff;}
+  .hg-chip input:checked + span::before{content:'✓'; font-size:11px;}
+  .hg-limpiar{border:0; background:none; color:var(--primary); font-size:12.5px; font-weight:600; cursor:pointer; padding:4px 2px; text-decoration:underline; text-underline-offset:3px;}
+  .hg-det{border:1.5px solid var(--line); border-radius:12px; background:#fff; padding:0 12px; margin-bottom:8px;}
+  .hg-det summary{display:flex; align-items:center; gap:10px; padding:9px 0; cursor:pointer; list-style:none;}
+  .hg-det summary::-webkit-details-marker{display:none;}
+  .hg-det summary::after{content:'▾'; margin-left:auto; color:var(--ink-soft); transition:transform .15s;}
+  .hg-det[open] summary::after{transform:rotate(180deg);}
+  .hg-cuenta{font-size:12px; font-weight:700; color:var(--primary); background:#e6f1ec; padding:2px 9px; border-radius:999px;}
+  .hg-acc{display:flex; gap:8px; margin:0 0 8px;}
+  .hg-acc button{border:1.5px solid var(--line); background:#fff; border-radius:8px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;}
+  .hg-grp-t{font-size:11px; font-weight:700; color:var(--ink-soft); margin:8px 0 5px; text-transform:uppercase; letter-spacing:.05em;}
+  .hg-tipos-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:6px; margin-bottom:10px;}
+  .hg-tipos-grid .hg-chip span{border-radius:10px; width:100%; font-weight:500; font-size:12px; padding:5px 9px;}
+  .hg-tipos-grid .hg-chip b{font-weight:700;}
   .periodo-row{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;}
   .periodo-lbl{font-size:11.5px;color:var(--ink-soft);font-weight:700;min-width:62px;}
   .periodo-btn{border:1.5px solid var(--line); background:#fff; padding:6px 9px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;}
@@ -734,7 +766,8 @@ window.addEventListener('load', function(){
   body:not(.modo-movil).stats-full #sidebarStats > .section > #selectorDia,
   body:not(.modo-movil).stats-full #sidebarStats > .section > #selectorPeriodo,
   body:not(.modo-movil).stats-full #sidebarStats > .section > #selectorInspecciones,
-  body:not(.modo-movil).stats-full #sidebarStats > .section > #selectorAnalisis{ order:4; flex-basis:100%; padding-top:8px; border-top:1px solid var(--line); }
+  body:not(.modo-movil).stats-full #sidebarStats > .section > #selectorAnalisis,
+  body:not(.modo-movil).stats-full #sidebarStats > .section > #selectorHistograma{ order:4; flex-basis:100%; padding-top:8px; border-top:1px solid var(--line); }
   body:not(.modo-movil).stats-full #sidebarStats .periodo-row{ display:inline-flex; margin:0 18px 6px 0; }
   body:not(.modo-movil).stats-full #sidebarStats .section .hint{ display:inline-block; margin:4px 8px 0 0; }
   body:not(.modo-movil).stats-full #sidebarStats .section > div[id^="selector"] > div[style*="display:flex"]{ display:inline-flex !important; margin:4px 12px 0 0 !important; max-width:360px; }
@@ -1385,25 +1418,26 @@ window.addEventListener('load', function(){
             <input type="date" id="fechaAnaFin" style="flex:1; min-width:0;">
           </div>
         </div>
-        <div id="selectorHistograma" style="display:none;">
-          <div class="periodo-row" style="margin-bottom:6px;">
-            <span class="periodo-lbl">Ingresadas en los últimos</span>
-            <button class="hg-rango-btn" data-d="7">7 días</button>
-            <button class="hg-rango-btn active" data-d="30">30 días</button>
-            <button class="hg-rango-btn" data-d="90">90 días</button>
+        <div id="selectorHistograma" class="hg-panel" style="display:none;">
+          <div class="hg-fila">
+            <div class="hg-seg" role="group" aria-label="Ingresadas en los últimos">
+              <button type="button" class="hg-rango-btn" data-d="7">7 días</button>
+              <button type="button" class="hg-rango-btn active" data-d="30">30 días</button>
+              <button type="button" class="hg-rango-btn" data-d="90">90 días</button>
+            </div>
+            <div class="hg-fechas"><input type="date" id="fechaHgIni" aria-label="Desde"><span>→</span><input type="date" id="fechaHgFin" aria-label="Hasta"></div>
+            <span class="hg-ayuda">Según la fecha en que se informó la falla</span>
           </div>
-          <div class="hint">O elige un rango manual (fecha en que se informó la falla):</div>
-          <div style="display:flex; gap:6px; margin:6px 0 10px;">
-            <input type="date" id="fechaHgIni" style="flex:1; min-width:0;">
-            <input type="date" id="fechaHgFin" style="flex:1; min-width:0;">
+          <div class="hg-fila">
+            <div class="hg-grupo"><span class="hg-etq">Contratos</span><div id="hgContratos" class="hg-chips"></div></div>
+            <div class="hg-grupo"><span class="hg-etq">Elemento</span><div id="hgGeom" class="hg-chips"></div></div>
+            <button type="button" id="hgLimpiar" class="hg-limpiar">Limpiar filtros</button>
           </div>
-          <div class="hint">Sin marcar nada en un grupo = se incluyen todos.</div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px 18px; margin:8px 0 4px;">
-            <div><b style="font-size:12px;">Contratos</b><div id="hgContratos" style="display:flex; flex-direction:column; gap:3px; margin-top:4px; font-size:12.5px;"></div></div>
-            <div><b style="font-size:12px;">Elemento</b><div id="hgGeom" style="display:flex; flex-direction:column; gap:3px; margin-top:4px; font-size:12.5px;"></div></div>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;"><b style="font-size:12px;">Tipos de falla</b><span><button type="button" id="hgTiposTodos" class="chip-estado">Marcar todos</button> <button type="button" id="hgTiposNinguno" class="chip-estado">Quitar</button></span></div>
-          <div id="hgTipos" style="max-height:170px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:6px 8px; margin-top:4px; font-size:12.5px; display:flex; flex-direction:column; gap:3px;"></div>
+          <details id="hgTiposBox" class="hg-det">
+            <summary><span class="hg-etq">Tipos de falla</span><span id="hgTiposResumen" class="hg-cuenta">todos</span></summary>
+            <div class="hg-acc"><button type="button" id="hgTiposTodos">Marcar todos</button><button type="button" id="hgTiposNinguno">Quitar</button></div>
+            <div id="hgTipos"></div>
+          </details>
         </div>
       </div>
       <div id="filtrosEstBar" style="display:none; flex-wrap:wrap; gap:8px 14px; padding:0 18px 10px; border-bottom:1px solid var(--line);">
@@ -8212,14 +8246,20 @@ function hgTiposLista(){
   if(!m.has('OTRO')) m.set('OTRO', 'Otro');
   return [...m].sort((a, b) => a[0].localeCompare(b[0]));
 }
-function hgCasilla(grupo, valor, texto, marcado){
-  return `<label style="display:flex; gap:6px; align-items:center; cursor:pointer;"><input type="checkbox" data-hg="${grupo}" value="${escHtml(valor)}" ${marcado ? 'checked' : ''}> <span>${texto}</span></label>`;
+function hgChip(grupo, valor, texto, marcado, titulo){
+  return `<label class="hg-chip"${titulo ? ` title="${escHtml(titulo)}"` : ''}><input type="checkbox" data-hg="${grupo}" value="${escHtml(valor)}" ${marcado ? 'checked' : ''}><span>${texto}</span></label>`;
+}
+function hgResumenTipos(){
+  document.getElementById('hgTiposResumen').textContent = HG.tipos.size ? HG.tipos.size + ' seleccionado' + (HG.tipos.size === 1 ? '' : 's') : 'todos';
 }
 async function hgPintarFiltros(){
   await asegurarContratos();
-  document.getElementById('hgContratos').innerHTML = CONTRATOS_ACTIVOS.map(c => hgCasilla('contratos', c.id, escHtml(c.nombre), HG.contratos.has(c.id))).join('') || '<span class="hint">Sin contratos</span>';
-  document.getElementById('hgGeom').innerHTML = hgCasilla('geom', 'punto', 'Puntos', HG.geom.has('punto')) + hgCasilla('geom', 'linea', 'Circuitos', HG.geom.has('linea'));
-  document.getElementById('hgTipos').innerHTML = hgTiposLista().map(([c, d]) => hgCasilla('tipos', c, `<b>${escHtml(c)}</b> · ${escHtml(d)}`, HG.tipos.has(c))).join('');
+  document.getElementById('hgContratos').innerHTML = CONTRATOS_ACTIVOS.map(c => hgChip('contratos', c.id, escHtml(c.nombre), HG.contratos.has(c.id))).join('') || '<span class="hg-ayuda">Sin contratos</span>';
+  document.getElementById('hgGeom').innerHTML = hgChip('geom', 'punto', 'Puntos', HG.geom.has('punto')) + hgChip('geom', 'linea', 'Circuitos', HG.geom.has('linea'));
+  const grupo = (tit, lista) => `<div class="hg-grp-t">${tit}</div><div class="hg-tipos-grid">` + lista.map(x => hgChip('tipos', x.c, `<b>${escHtml(x.c)}</b>&nbsp;${escHtml(x.d)}`, HG.tipos.has(x.c), x.c + ' · ' + x.d)).join('') + '</div>';
+  const usados = new Set([...CATALOGO_FALLAS_PUNTO, ...CATALOGO_FALLAS_CIRCUITO].map(x => x.c));
+  document.getElementById('hgTipos').innerHTML = grupo('Luminarias (puntos)', CATALOGO_FALLAS_PUNTO) + grupo('Circuitos', CATALOGO_FALLAS_CIRCUITO) + (usados.has('OTRO') ? '' : grupo('Otras', [{c:'OTRO', d:'Otro'}]));
+  hgResumenTipos();
 }
 function hgFechasPorDias(n){
   const fin = hoyChileStr();
@@ -8316,10 +8356,12 @@ document.querySelectorAll('.hg-rango-btn').forEach(b => b.onclick = () => {
 document.getElementById('selectorHistograma').addEventListener('change', ev => {
   const c = ev.target.closest('input[data-hg]'); if(!c) return;
   const set = HG[c.dataset.hg]; if(c.checked) set.add(c.value); else set.delete(c.value);
+  hgResumenTipos();
   cargarHistograma();
 });
 document.getElementById('hgTiposTodos').onclick = () => { hgTiposLista().forEach(([c]) => HG.tipos.add(c)); hgPintarFiltros(); cargarHistograma(); };
 document.getElementById('hgTiposNinguno').onclick = () => { HG.tipos.clear(); hgPintarFiltros(); cargarHistograma(); };
+document.getElementById('hgLimpiar').onclick = () => { HG.contratos.clear(); HG.geom.clear(); HG.tipos.clear(); hgPintarFiltros(); cargarHistograma(); };
 
 async function cargarAnalisis(){
   const content = document.getElementById('statsContent');
