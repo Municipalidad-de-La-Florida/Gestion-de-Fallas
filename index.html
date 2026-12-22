@@ -7255,7 +7255,12 @@ async function abrirArmarInspeccion(){
   d.querySelector('#aiCerrar').onclick = () => d.remove();
   const selIto = d.querySelector('#aiIto'), inpF = d.querySelector('#aiFecha');
   const hoy = hoyChileStr(); inpF.max = hoy; inpF.value = sumarDiasStr(hoy, -1);
-  try{ (await db.rpc('listar_itos', {})).forEach((u) => { const o = document.createElement('option'); o.value = u.id; o.textContent = u.nombre; selIto.appendChild(o); }); }
+  try{
+    // ITOs y administradores (el admin también inspecciona). Si la función nueva aún no existe en la base, usa la lista de ITOs de siempre.
+    let lista; try{ lista = await db.rpc('listar_itos_inspeccion', {}); }catch(_){ lista = await db.rpc('listar_itos', {}); }
+    lista.forEach((u) => { const o = document.createElement('option'); o.value = u.id; o.textContent = u.nombre; selIto.appendChild(o); });
+    if(currentUser && [...selIto.options].some((o) => o.value === currentUser.id)) selIto.value = currentUser.id;
+  }
   catch(e){ selIto.innerHTML = '<option value="">No se pudo cargar la lista de ITOs</option>'; }
   let filas = [];
   const marcadas = () => [...d.querySelectorAll('.aiChk:checked')].map((x) => x.value);
