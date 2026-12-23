@@ -7194,6 +7194,7 @@ function pillsEstadoHtml(o){
   return p.join('');
 }
 
+let inspPeriodoInicialAplicado = false;
 document.getElementById('tabInspecciones').onclick = () => {
   salirTabAnalisis();
   document.getElementById('tabInspecciones').classList.add('active');
@@ -7207,6 +7208,11 @@ document.getElementById('tabInspecciones').onclick = () => {
   // Esta pestaña muestra solo las fallas de la inspección abierta: se ocultan las otras capas de fallas.
   ocultarCapaActivas();
   limpiarCapaPeriodo();
+  // La primera vez que se entra a la pestaña (en esta sesión) parte con el periodo «Este mes»; después se respeta el rango que el usuario haya elegido.
+  if(!inspPeriodoInicialAplicado){
+    inspPeriodoInicialAplicado = true;
+    seleccionarRangoInspecciones('estemes', false);
+  }
   // Sin fechas elegidas todavía: muestra las últimas 6 inspecciones (sin necesitar un botón aparte).
   if(!document.getElementById('fechaInspInicio').value){
     inspeccionesModoRecientes = true;
