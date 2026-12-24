@@ -611,6 +611,11 @@ window.addEventListener('load', function(){
   .fchip[data-estado].off{background:#fff;color:var(--ct);border-color:#dbe2dc;}
   .fchip[data-estado].off .fdot{background:var(--cc);}
   .fchip input{display:none;}
+  .fchip-pausa{background:#fff;color:#6b5b95;border-color:#6b5b95;--cc:#6b5b95;}
+  .fchip-pausa.on{background:#6b5b95;color:#fff;}
+  .pausa-banner{background:#efeaf7;border:1.5px solid #6b5b95;border-radius:10px;padding:8px 10px;font-size:12.5px;margin:6px 0 4px;line-height:1.4;}
+  .pausa-btn{background:#fff !important;color:#6b5b95 !important;border:1.5px solid #6b5b95 !important;margin-top:6px;}
+  .pausa-pin{width:22px;height:22px;border-radius:50%;border:2.5px dashed #6b5b95;background:#efeaf7;color:#6b5b95;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-sizing:border-box;}
   .fchip-azul,.fchip-viol{background:#fff;}
   .fchip-azul{color:#2a5db0;border-color:#cfdcf2;--cc:#2a5db0;}
   .fchip-viol{color:#7c3aed;border-color:#e5d8fb;--cc:#7c3aed;}
@@ -1249,6 +1254,7 @@ window.addEventListener('load', function(){
             <button type="button" class="fchip" data-estado="reportada" onclick="toggleFiltroEstado('reportada')"><i class="fdot" id="swatchReportada"></i>Reportada</button>
             <button type="button" class="fchip" data-estado="pendiente" onclick="toggleFiltroEstado('pendiente')"><i class="fdot" id="swatchPendiente"></i>Pendiente</button>
             <button type="button" class="fchip" data-estado="reiterada" onclick="toggleFiltroEstado('reiterada')"><i class="fdot" id="swatchReiterada"></i>Reiterada</button>
+            <button type="button" class="fchip fchip-pausa" id="chipPausadas" style="display:none;" onclick="togglePausadas()" title="Fallas pausadas: solo las ve el administrador">⏸ Pausadas <span id="cntPausadas"></span></button>
           </div>
           <div id="filtroAsignacionGrupo" style="display:none;">
             <div class="lat-pt" style="margin-top:5px;">Asignación</div>
@@ -4067,6 +4073,12 @@ const colorEstado = {reportada:'#f2b705', pendiente:'#2fa8d8', reparada:'#3a8a5c
 // Modo mantenedor (camiones y contratistas por mantenedor): nunca rojo; la falla atrasada parpadea en su color.
 // Reportada/reiterada se atrasan desde las 48 h (1 día de atraso) y las pendientes desde las 120 h, contadas desde que se informó.
 let MODO_MANT = false;
+// Fecha de ingreso «efectiva» de una falla: corrida hacia adelante el tiempo que estuvo pausada, para que el atraso y el color no cuenten la pausa
+function fInfEf(pr){
+  const b = pr.fecha_falla_real || pr.fecha_falla;
+  if(!b || !pr.pausa_acumulada_seg) return b;
+  return new Date(new Date(b).getTime() + pr.pausa_acumulada_seg * 1000).toISOString();
+}
 function diasAtraso(estado, fInf, fPend){
   if(estado === 'reparada') return 0;
   const f = estado === 'pendiente' ? (fInf || fPend) : fInf;
@@ -4141,9 +4153,63 @@ async function renderFallasOnMap(){
     const geojson = await db.rpc('fallas_geojson', {});
     ultimoFallasGeoJSON = geojson;
   }catch(e){ console.error('Error cargando fallas:', e); return; }
+  await cargarPausadas();
   actualizarIndicadorFallas();
   renderFallasDesdeCache();
 }
+
+// ---------- FALLAS PAUSADAS (solo administrador) ----------
+// Una falla pausada tiene el contador detenido y la ven solo los administradores. Quedan fuera de estadísticas e informes.
+let verPausadas = false, pausadasGeoJSON = null;
+async function cargarPausadas(){
+  const chip = document.getElementById('chipPausadas');
+  if(rolEfectivo() !== 'admin'){ pausadasGeoJSON = null; if(chip) chip.style.display = 'none'; return; }
+  try{ pausadasGeoJSON = await db.rpc('fallas_geojson_pausadas', {}); }catch(e){ console.error('Pausadas:', e); pausadasGeoJSON = null; }
+  const n = pausadasGeoJSON && pausadasGeoJSON.features ? pausadasGeoJSON.features.filter(f => !f.properties.cascada).length : 0;
+  if(chip){
+    chip.style.display = (n > 0 || verPausadas) ? '' : 'none';
+    chip.classList.toggle('on', verPausadas);
+    const c = document.getElementById('cntPausadas'); if(c) c.textContent = '· ' + n;
+  }
+}
+function togglePausadas(){
+  verPausadas = !verPausadas;
+  const chip = document.getElementById('chipPausadas'); if(chip) chip.classList.toggle('on', verPausadas);
+  renderFallasDesdeCache();
+  if(verPausadas) mostrarListaPausadas(); else cerrarPanel();
+}
+function dibujarPausadasEnMapa(){
+  if(!verPausadas || !pausadasGeoJSON || !pausadasGeoJSON.features) return;
+  pausadasGeoJSON.features.forEach(feat => {
+    if(feat.properties.cascada) return;
+    if(feat.geometry.type === 'Point'){
+      const [lon, lat] = feat.geometry.coordinates;
+      const m = L.marker([lat, lon], { icon: L.divIcon({className:'', html:'<div class="pausa-pin">⏸</div>', iconSize:[22,22], iconAnchor:[11,11]}), keyboard:false }).addTo(fallasLayerGroup);
+      m.on('click', (e) => { L.DomEvent.stopPropagation(e); abrirPopupFalla(feat); });
+    } else {
+      const l = L.geoJSON(feat, { pane:'fallasPane', style:{color:'#6b5b95', weight:6, opacity:0.85, dashArray:'3,8'} }).addTo(fallasLayerGroup);
+      l.on('click', (e) => { L.DomEvent.stopPropagation(e); map.fitBounds(l.getBounds(), {padding:[50,50]}); abrirPopupFalla(feat); });
+    }
+  });
+}
+function mostrarListaPausadas(){
+  const fs = ((pausadasGeoJSON && pausadasGeoJSON.features) || []).filter(f => !f.properties.cascada);
+  const filas = fs.map(f => { const q = f.properties; return `<div class="hint" style="display:flex; align-items:center; gap:6px; padding:5px 0; border-bottom:1px solid #e3e9e5;">
+      <span style="flex:1; cursor:pointer;" onclick="enfocarFalla('${q.id}', true)">⏸ <b>OS ${escHtml(String(q.ot || '—'))}</b> · ${escHtml(q.tipo_falla || '')}<br>Pausada ${q.pausada_en ? new Date(q.pausada_en).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''}</span>
+      <button class="popup-btn pausa-btn" style="margin:0;" onclick="reanudarFalla('${q.id}')">▶ Reanudar</button></div>`; }).join('');
+  mostrarPanel(`<b>⏸ Fallas pausadas · ${fs.length}</b><div class="hint" style="margin:4px 0 6px;">Solo las ves tú. No cuentan en estadísticas ni informes.</div>${filas || '<div class="hint">No hay fallas pausadas.</div>'}`);
+}
+async function pausarFalla(id){
+  if(!confirm('¿Pausar esta falla?\n\nSe detiene su contador y deja de verse para todos, menos para el administrador. Puedes reanudarla después desde «⏸ Pausadas».')) return;
+  try{ await db.rpc('pausar_falla', {p_id: id}); }catch(e){ alert('No se pudo pausar: ' + e.message); return; }
+  cerrarPanel(); await renderFallasOnMap(); cargarFallasDelArea(); invalidarCacheTodasFallas();
+}
+async function reanudarFalla(id){
+  try{ await db.rpc('reanudar_falla', {p_id: id}); }catch(e){ alert('No se pudo reanudar: ' + e.message); return; }
+  cerrarPanel(); await renderFallasOnMap(); cargarFallasDelArea(); invalidarCacheTodasFallas();
+  if(verPausadas && pausadasGeoJSON && pausadasGeoJSON.features.some(f => !f.properties.cascada)) mostrarListaPausadas();
+}
+window.togglePausadas = togglePausadas; window.reanudarFalla = reanudarFalla; window.pausarFalla = pausarFalla;
 
 // Vuelve a dibujar las fallas usando lo último descargado (ultimoFallasGeoJSON),
 // sin ir a la red. Se usa en cada zoom, porque el zoom solo cambia el estilo
@@ -4230,8 +4296,8 @@ function renderFallasDesdeCache(){
         if(asigFiltro === 'sin' ? !!feat.properties.asignado_camion_id : !feat.properties.asignado_camion_id) return;
       }
       // Pendiente de un circuito cortado (⚡): se pinta con el azul fuerte del corte, no con el celeste de las pendientes
-      const color = (estado === 'pendiente' && clienteCorte(feat.properties.n_cliente, feat.properties.ref_circuito_gid)) ? '#0b3de0' : colorFalla(estado, feat.properties.fecha_falla_real || feat.properties.fecha_falla, feat.properties.fecha_pendiente);
-      const atrasada = MODO_MANT && diasAtraso(estado, feat.properties.fecha_falla_real || feat.properties.fecha_falla, feat.properties.fecha_pendiente) > 0;
+      const color = (estado === 'pendiente' && clienteCorte(feat.properties.n_cliente, feat.properties.ref_circuito_gid)) ? '#0b3de0' : colorFalla(estado, fInfEf(feat.properties), feat.properties.fecha_pendiente);
+      const atrasada = MODO_MANT && diasAtraso(estado, fInfEf(feat.properties), feat.properties.fecha_pendiente) > 0;
       const fallaId = feat.properties.id;
       // Si la falla ya está reparada y el usuario está en modo "agregar/informar falla" (y no viendo
       // historial), dejamos el marcador/línea sin interacción para que el clic "atraviese" hacia la capa
@@ -4282,6 +4348,7 @@ function renderFallasDesdeCache(){
         }
       }
     });
+    dibujarPausadasEnMapa();
   }catch(e){ console.error('Error dibujando fallas:', e); }
 }
 
@@ -4418,8 +4485,8 @@ async function abrirEditorFalla(p){
 window.abrirEditorFalla = abrirEditorFalla;
 
 // Duración desde que se informó la falla hasta ahora; si ya se reparó, se detiene en la fecha de reparación.
-function formatearDuracion(fechaInicio, fechaFin){
-  const ms = (fechaFin ? new Date(fechaFin).getTime() : Date.now()) - new Date(fechaInicio).getTime();
+function formatearDuracion(fechaInicio, fechaFin, descontarSeg){
+  const ms = (fechaFin ? new Date(fechaFin).getTime() : Date.now()) - new Date(fechaInicio).getTime() - (descontarSeg || 0) * 1000;
   if(ms < 0) return '0 min';
   const minutosTotal = Math.floor(ms / 60000);
   const dias = Math.floor(minutosTotal / (60*24));
@@ -4527,7 +4594,7 @@ async function abrirPopupFalla(feat){
     ? `<div class="hint" style="margin-top:4px;"><b>Luminaria ${p.cardinalidad}</b></div>`
     : '';
   const fechaFalla = p.fecha_falla ? new Date(p.fecha_falla).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
-  const duracion = p.fecha_falla ? formatearDuracion(p.fecha_falla, p.estado === 'reparada' ? p.fecha_reparacion : null) : '—';
+  const duracion = p.fecha_falla ? formatearDuracion(p.fecha_falla, p.estado === 'reparada' ? p.fecha_reparacion : (p.pausada_en || null), p.pausa_acumulada_seg) : '—';
   const infoComentario = p.descripcion_otro
     ? `<div class="hint" style="margin-top:4px;">Comentario:</div><div style="white-space:pre-line; font-weight:600; font-size:11.5px; color:var(--ink);">${p.descripcion_otro}</div>`
     : '';
@@ -4548,7 +4615,8 @@ async function abrirPopupFalla(feat){
     ${infoLuminaria}
     <div class="hint" style="margin-top:6px;">Informada: <b>${fechaFalla}</b></div>
     <div class="hint">Inspector: <b>${p.nombre_creador || '—'}</b></div>
-    <div class="hint">Duración de la falla: <b>${duracion}</b></div>
+    <div class="hint">Duración de la falla: <b>${duracion}</b>${p.pausada_en ? ' (detenida)' : ''}</div>
+    ${p.pausada_en ? `<div class="pausa-banner">⏸ <b>Falla pausada</b> desde ${new Date(p.pausada_en).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}.<br>Contador detenido en <b>${duracion}</b>. Solo la ves tú.</div>` : ''}
     <div class="hint">Puntos lumínicos afectados: <b>${p.puntos_afectados ?? '—'}</b></div>
     ${p.asignado_camion_nombre ? `<div class="hint">Asignado por: <b>${p.asignado_por_nombre || '—'}</b>${fechaAsignacionCorta ? ` · ${fechaAsignacionCorta}` : ''}</div>` : ''}
     ${lineaAsignadoA}
@@ -4609,6 +4677,10 @@ async function abrirPopupFalla(feat){
   const botonEditarHtml = puedeEditar
     ? `<button id="editarDesdeMapaBtn" title="Editar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid var(--primary); border-radius:6px; background:#eef4fb; color:var(--primary); font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center;">✏️</button>`
     : '';
+  const puedePausar = rolEfectivo() === 'admin' && !p.cascada && !p._vistaHistorica && !p.pausada_en && ['reportada','reiterada','pendiente'].includes(p.estado);
+  const botonPausaHtml = p.pausada_en && rolEfectivo() === 'admin'
+    ? `<button id="reanudarFallaBtn" title="Reanudar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid #2e7a4d; border-radius:6px; background:#e3f3e8; color:#2e7a4d; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">▶</button>`
+    : (puedePausar ? `<button id="pausarFallaBtn" title="Pausar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid var(--red); border-radius:6px; background:#fbe7e5; color:var(--red); font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">❚❚</button>` : '');
   const botonEliminarHtml = puedeEliminar
     ? `<button id="eliminarDesdeMapaBtn" title="Eliminar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid var(--red); border-radius:6px; background:#fbe7e5; color:var(--red); font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center;">🗑️</button>`
     : '';
@@ -4630,7 +4702,7 @@ async function abrirPopupFalla(feat){
   const descripcionFallaPopup = descripcionCodigoAnalisis(p.tipo, p.tipo_falla);
   // Insignia de estado junto al título (mismos colores de .badge: reportada, pendiente, reiterada, reparada)
   const insigniaEstado = `<span class="badge ${['reportada','pendiente','reiterada','reparada'].includes(p.estado) ? p.estado : ''}" style="flex-shrink:0;">${escHtml(String(p.estado || '').replace('_',' '))}</span>`;
-  const tituloConEliminar = `${(botonEditarHtml || botonEliminarHtml) ? `<div class="panel-acciones">${botonEditarHtml}${botonEliminarHtml}</div>` : ''}<div class="panel-titulo"><span class="pt-nom">${p.tipo_falla}${descripcionFallaPopup ? ' · ' + descripcionFallaPopup : ''}</span>${contratoTag(p.contrato_id)}${mantenedorTag(p.mantenedor_id)}${masivoTag(p.masivo)}${corteTag(p.id)}${p.contrato_id ? '' : derivacionTag(p.derivacion)}${insigniaEstado.replace(' style="flex-shrink:0;"', '')}</div>
+  const tituloConEliminar = `${(botonEditarHtml || botonEliminarHtml || botonPausaHtml) ? `<div class="panel-acciones">${botonPausaHtml}${botonEditarHtml}${botonEliminarHtml}</div>` : ''}<div class="panel-titulo"><span class="pt-nom">${p.tipo_falla}${descripcionFallaPopup ? ' · ' + descripcionFallaPopup : ''}</span>${contratoTag(p.contrato_id)}${mantenedorTag(p.mantenedor_id)}${masivoTag(p.masivo)}${corteTag(p.id)}${p.contrato_id ? '' : derivacionTag(p.derivacion)}${insigniaEstado.replace(' style="flex-shrink:0;"', '')}</div>
     <div class="hint" style="margin-bottom:4px;">${tipoLabel} · OS: <b>${p.ot || '—'}</b>${p.orden_externa ? ` · Orden Externa: <b>${escHtml(p.orden_externa)}</b>` : ''}</div><div id="fotoReporteWeb"></div>`;
 
   // Quién puede dejar un comentario en una falla ya creada (todos menos el observador); los puntos de cascada comentan en su circuito
@@ -4786,6 +4858,8 @@ async function abrirPopupFalla(feat){
   const btnEditarMapa = panel.querySelector('#editarDesdeMapaBtn');
   if(btnEditarMapa) btnEditarMapa.onclick = () => abrirEditorFalla(p);
 
+  const btnPausar = panel.querySelector('#pausarFallaBtn'); if(btnPausar) btnPausar.onclick = () => pausarFalla(p.id);
+  const btnReanudar = panel.querySelector('#reanudarFallaBtn'); if(btnReanudar) btnReanudar.onclick = () => reanudarFalla(p.id);
   const btnEliminarMapa = panel.querySelector('#eliminarDesdeMapaBtn');
   if(btnEliminarMapa){
     btnEliminarMapa.onclick = async () => {
@@ -5093,7 +5167,7 @@ async function cargarFallasDelArea(){
     await asegurarContratos();
     const baseSel = 'select=id,ot,orden_externa,tipo,tipo_falla,estado,cascada,asignado_camion_id,descripcion_otro,fecha_creacion:fecha_falla,creado_en:fecha_falla_real,fecha_pendiente,creado_por,ref_punto_gid,ref_circuito_gid,usuarios!fallas_informado_por_fkey(nombre),notificadores(nombre),puntos_luminarios(llave,nro_mun)'
       + ',masivo,contrato_id,mantenedor_id,derivacion';
-    const query = baseSel + '&estado=neq.reparada&cascada=eq.false&order=ot.desc&limit=1000';
+    const query = baseSel + '&estado=neq.reparada&cascada=eq.false&pausada_en=is.null&order=ot.desc&limit=1000';
     fallasEnArea = await db.select('fallas', query);
     // Las cerradas con 900 de un circuito que sigue cortado se mantienen entre las activas hasta restablecer el suministro
     try{
