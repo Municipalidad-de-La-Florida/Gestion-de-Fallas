@@ -972,3 +972,11 @@ html[data-tema=oscuro] .cu-tj,html[data-tema=oscuro] .cu-chips button{ backgroun
 
 /* Botón de la barra inferior que pasó al menú «Más» por falta de espacio */
 #navInferior .nav-fuera{ display:none !important; }
+
+/* Fallas pausadas (solo admin) */
+.fchip-pausa{background:#fff;color:#6b5b95;border:1.5px solid #6b5b95}
+.fchip-pausa.on{background:#6b5b95;color:#fff}
+.pausa-pin{width:26px;height:26px;border-radius:50%;border:2.5px dashed #6b5b95;background:#efeaf7;color:#6b5b95;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.pausa-banner{background:#efeaf7;border:1.5px solid #6b5b95;color:#3d3358}
+.acc-pausar{color:#c0392b}
+.acc-reanudar{color:#2e7a4d}
