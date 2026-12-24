@@ -4616,8 +4616,7 @@ async function abrirPopupFalla(feat){
     <div class="hint" style="margin-top:6px;">Informada: <b>${fechaFalla}</b></div>
     <div class="hint">Inspector: <b>${p.nombre_creador || '—'}</b></div>
     <div class="hint">Duración de la falla: <b>${duracion}</b>${p.pausada_en ? ' (detenida)' : ''}</div>
-    ${p.pausada_en ? `<div class="pausa-banner">⏸ <b>Falla pausada</b> desde ${new Date(p.pausada_en).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}.<br>Contador detenido en <b>${duracion}</b>. Solo la ves tú.<br><button type="button" class="popup-btn pausa-btn" id="reanudarFallaBtn">▶ Reanudar falla</button></div>`
-      : ((rolEfectivo() === 'admin' && !p.cascada && !p._vistaHistorica && ['reportada','reiterada','pendiente'].includes(p.estado)) ? `<button type="button" class="popup-btn pausa-btn" id="pausarFallaBtn">⏸ Pausar falla</button>` : '')}
+    ${p.pausada_en ? `<div class="pausa-banner">⏸ <b>Falla pausada</b> desde ${new Date(p.pausada_en).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}.<br>Contador detenido en <b>${duracion}</b>. Solo la ves tú.</div>` : ''}
     <div class="hint">Puntos lumínicos afectados: <b>${p.puntos_afectados ?? '—'}</b></div>
     ${p.asignado_camion_nombre ? `<div class="hint">Asignado por: <b>${p.asignado_por_nombre || '—'}</b>${fechaAsignacionCorta ? ` · ${fechaAsignacionCorta}` : ''}</div>` : ''}
     ${lineaAsignadoA}
@@ -4678,6 +4677,10 @@ async function abrirPopupFalla(feat){
   const botonEditarHtml = puedeEditar
     ? `<button id="editarDesdeMapaBtn" title="Editar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid var(--primary); border-radius:6px; background:#eef4fb; color:var(--primary); font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center;">✏️</button>`
     : '';
+  const puedePausar = rolEfectivo() === 'admin' && !p.cascada && !p._vistaHistorica && !p.pausada_en && ['reportada','reiterada','pendiente'].includes(p.estado);
+  const botonPausaHtml = p.pausada_en && rolEfectivo() === 'admin'
+    ? `<button id="reanudarFallaBtn" title="Reanudar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid #2e7a4d; border-radius:6px; background:#e3f3e8; color:#2e7a4d; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">▶</button>`
+    : (puedePausar ? `<button id="pausarFallaBtn" title="Pausar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid var(--red); border-radius:6px; background:#fbe7e5; color:var(--red); font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center;">❚❚</button>` : '');
   const botonEliminarHtml = puedeEliminar
     ? `<button id="eliminarDesdeMapaBtn" title="Eliminar falla" style="flex-shrink:0; width:26px; height:26px; padding:0; border:1.5px solid var(--red); border-radius:6px; background:#fbe7e5; color:var(--red); font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center;">🗑️</button>`
     : '';
@@ -4699,7 +4702,7 @@ async function abrirPopupFalla(feat){
   const descripcionFallaPopup = descripcionCodigoAnalisis(p.tipo, p.tipo_falla);
   // Insignia de estado junto al título (mismos colores de .badge: reportada, pendiente, reiterada, reparada)
   const insigniaEstado = `<span class="badge ${['reportada','pendiente','reiterada','reparada'].includes(p.estado) ? p.estado : ''}" style="flex-shrink:0;">${escHtml(String(p.estado || '').replace('_',' '))}</span>`;
-  const tituloConEliminar = `${(botonEditarHtml || botonEliminarHtml) ? `<div class="panel-acciones">${botonEditarHtml}${botonEliminarHtml}</div>` : ''}<div class="panel-titulo"><span class="pt-nom">${p.tipo_falla}${descripcionFallaPopup ? ' · ' + descripcionFallaPopup : ''}</span>${contratoTag(p.contrato_id)}${mantenedorTag(p.mantenedor_id)}${masivoTag(p.masivo)}${corteTag(p.id)}${p.contrato_id ? '' : derivacionTag(p.derivacion)}${insigniaEstado.replace(' style="flex-shrink:0;"', '')}</div>
+  const tituloConEliminar = `${(botonEditarHtml || botonEliminarHtml || botonPausaHtml) ? `<div class="panel-acciones">${botonPausaHtml}${botonEditarHtml}${botonEliminarHtml}</div>` : ''}<div class="panel-titulo"><span class="pt-nom">${p.tipo_falla}${descripcionFallaPopup ? ' · ' + descripcionFallaPopup : ''}</span>${contratoTag(p.contrato_id)}${mantenedorTag(p.mantenedor_id)}${masivoTag(p.masivo)}${corteTag(p.id)}${p.contrato_id ? '' : derivacionTag(p.derivacion)}${insigniaEstado.replace(' style="flex-shrink:0;"', '')}</div>
     <div class="hint" style="margin-bottom:4px;">${tipoLabel} · OS: <b>${p.ot || '—'}</b>${p.orden_externa ? ` · Orden Externa: <b>${escHtml(p.orden_externa)}</b>` : ''}</div><div id="fotoReporteWeb"></div>`;
 
   // Quién puede dejar un comentario en una falla ya creada (todos menos el observador); los puntos de cascada comentan en su circuito
