@@ -12409,7 +12409,11 @@ function rqOverlay(){
   }
   return ov;
 }
-function rqCerrar(){ const ov = rqEl('rqOv'); if(ov) ov.remove(); document.removeEventListener('keydown', rqTecla); }
+function rqTipOcultar(){ const t = document.getElementById('rqTip'); if(t) t.style.display = 'none'; }
+// Red de seguridad: si el cursor sale de la celda sin que llegue el «mouseout» (la lista se redibuja, se abre otra vista, se cierra la ventana), el recuadro se oculta igual
+document.addEventListener('mouseover', e => { const t = document.getElementById('rqTip'); if(t && t.style.display === 'block' && !(e.target.closest && e.target.closest('td.rq-tp'))) t.style.display = 'none'; });
+document.addEventListener('mousedown', () => rqTipOcultar(), true);
+function rqCerrar(){ rqTipOcultar(); const ov = rqEl('rqOv'); if(ov) ov.remove(); document.removeEventListener('keydown', rqTecla); }
 function rqTecla(e){ if(e.key === 'Escape' && document.getElementById('stkOv') && !rqEl('rqPick')){ stkFichaSoltar(); document.getElementById('stkOv').remove(); return; }
   if(e.key === 'Escape' && rqEl('rqOv') && !rqEl('rqPick')) { if(RQ.vista !== 'lista') rqVistaLista(); else rqCerrar(); } }
 async function abrirRequerimientos(abrirId){
@@ -12923,6 +12927,7 @@ async function stkPreguntarRetiro(reqId, codigo){
 
 // ===== Lista =====
 async function rqVistaLista(){
+  rqTipOcultar();
   { const o = rqEl('rqOv'); if(o) o.style.zIndex = ''; }
   RQ.vista = 'lista'; rqAncho(true); RQ.nuevo = RQ.nuevo && RQ.nuevo.pendiente ? RQ.nuevo : null;
   rqEl('rqHd').innerHTML = `<b>📋 Requerimientos</b><span class="rq-grow"></span><button type="button" class="rq-btn" id="rqMapaBtn">🗺 Ver en el mapa</button>${rqCrea() ? '<button type="button" class="rq-btn rq-p" id="rqNuevoBtn">＋ Nuevo</button>' : ''}<button type="button" class="rq-x" id="rqX" aria-label="Cerrar">×</button>`;
@@ -13052,6 +13057,7 @@ function rqTipEnganchar(z){
   z.addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
 }
 function rqPintarLista(){
+  rqTipOcultar();
   const seg = rqEl('rqSeg'), ch = rqEl('rqChips'), z = rqEl('rqLista'); if(!seg || !z) return;
   const c = RQ.conteos || {};
   RQ.lista.forEach(r => { r._tr = rqTrabajo(r); });
@@ -13154,6 +13160,7 @@ const RQ_ACC = {
 const RQ_ORDEN = ['reabrir', 'asignar', 'ejecutar', 'no_puede', 'revisar', 'devolver_a_cuadrilla', 'cerrar', 'rechazar', 'derivar', 'devolver_ito', 'urgente', 'editar', 'anular'];
 function rqAncho(on){ const w = document.querySelector('#rqOv .rq-win'); if(w) w.classList.toggle('rq-ancha', !!on); }
 async function rqVistaDetalle(id){
+  rqTipOcultar();
   RQ.vista = 'detalle'; rqAncho(false); RQ.id = id;
   rqEl('rqHd').innerHTML = `<button type="button" class="rq-back" id="rqVolver">‹ Lista</button><span class="rq-grow"></span><button type="button" class="rq-x" id="rqX" aria-label="Cerrar">×</button>`;
   rqEl('rqX').onclick = rqCerrar; rqEl('rqVolver').onclick = () => rqVistaLista();
@@ -13283,6 +13290,7 @@ function rqAviso(msg){
 async function rqEjecutarAccion(k, com, dest, err, btn){
   const r0 = RQ.det.req;
   try{ await db.rpc('req_accion', {p_id: r0.id, p_accion: k, p_comentario: com || null, p_destino: dest || null}); await rqVistaDetalle(r0.id); rqBadge(); rqRefrescarMapa(false); if(k === 'ejecutar') rqAviso('✅ Requerimiento ejecutado correctamente');
+    if((k === 'cerrar' || k === 'rechazar') && rqEl('rqOv') && RQ.vista === 'detalle'){ rqAviso(k === 'cerrar' ? '✅ Requerimiento cerrado' : 'Requerimiento rechazado'); await rqVistaLista(); }
     if(k === 'cerrar' && r0.tipo === 'retiro' && stkAdmin()) stkPreguntarRetiro(r0.id, r0.codigo); }
   catch(e){ if(err) err.textContent = e.message; else alert(e.message); if(btn) btn.disabled = false; }
 }
