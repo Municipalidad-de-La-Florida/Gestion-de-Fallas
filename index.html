@@ -913,6 +913,10 @@ window.addEventListener('load', function(){
   .rq-e-devuelto{ color:#9a4a8a; border-color:#e5c4de; background:#fbeef8; } .rq-e-cerrado{ color:#555a66; border-color:#d3d6dd; background:#f0f1f4; } .rq-e-anulado{ color:#8b8b93; border-color:#dcdce2; background:#f6f6f8; text-decoration:line-through; }
   .rq-tipo{ margin:6px 0 2px; font-weight:700; font-size:14px; } .rq-sub{ color:var(--rsoft); font-size:12px; } .rq-sub a{ color:var(--pri); font-weight:700; cursor:pointer; text-decoration:underline; }
   .rq-toca{ margin-top:5px; display:inline-block; background:var(--lil); color:var(--pri); border:1px solid var(--lilb); border-radius:8px; padding:3px 9px; font-size:12px; font-weight:700; }
+  .rq-plegado>:not(b){ display:none !important; } .rq-plegado{ padding-top:6px; padding-bottom:6px; }
+  .rq-pleg-t{ cursor:pointer; user-select:none; display:flex !important; align-items:center; gap:6px; }
+  .rq-flecha{ display:inline-block; width:14px; color:var(--pri); font-size:12px; }
+  .rq-aviso-n{ background:#ffe9a8; color:#7a5200; border-radius:10px; padding:0 7px; font-size:10.5px; font-weight:700; text-transform:none; letter-spacing:0; }
   .rq-box{ background:var(--lil); border:1px solid var(--lilb); border-radius:8px; padding:8px 11px; margin:10px 0; }
   .rq-box>b{ display:block; font-size:11px; color:var(--pri); text-transform:uppercase; letter-spacing:.05em; } .rq-txt{ white-space:pre-wrap; margin-top:2px; }
   .rq-fotos{ display:flex; gap:7px; margin-top:7px; flex-wrap:wrap; align-items:center; }
@@ -12370,6 +12374,18 @@ function aplicarBotonesHerramientas(){
 const RQ_BUCKET = 'fotos-requerimientos';
 const RQ_ESTADOS = {derivado:'Solicitado', asignado:'Derivado', ejecutado:'Ejecutado', revisado:'Revisado', devuelto:'Devuelto', cerrado:'Todo ok', anulado:'Anulado'};
 const RQ_TIPOS = [['despeje','Despeje de luminaria'], ['retiro','Retiro de luminaria'], ['instalacion','Instalación de luminaria'], ['luminaria','Luminaria'], ['otro','Otro']];
+// Cuadros «Material declarado» y «Debo entregar»: plegados por defecto; el estado se recuerda mientras se mira el mismo requerimiento
+const RQ_PLEG = {id: null, decl: false, deu: false};
+function rqPlegar(z, key, aviso){
+  const box = z.querySelector('.rq-box'), t = box && box.querySelector(':scope > b'); if(!t) return;
+  if(RQ_PLEG.id !== RQ.id){ RQ_PLEG.id = RQ.id; RQ_PLEG.decl = false; RQ_PLEG.deu = false; }
+  t.classList.add('rq-pleg-t');
+  t.innerHTML = '<span class="rq-flecha"></span><span>' + t.innerHTML + '</span>' + (aviso ? '<span class="rq-aviso-n">' + aviso + '</span>' : '');
+  const fl = t.querySelector('.rq-flecha');
+  const aplicar = () => { box.classList.toggle('rq-plegado', !RQ_PLEG[key]); fl.textContent = RQ_PLEG[key] ? '▾' : '▸'; t.title = RQ_PLEG[key] ? 'Contraer' : 'Abrir'; };
+  t.onclick = () => { RQ_PLEG[key] = !RQ_PLEG[key]; aplicar(); };
+  aplicar();
+}
 const RQ = {tipo:'', lumCat:null, orden:'desc', filtro:'abiertos', texto:'', chip:'', lista:[], conteos:{}, destinos:null, nuevo:null, vista:'lista', id:null, det:null, urls:{}, badgeTimer:null, marcador:null, busq:null};
 const rqEsAdmin = () => !!currentUser && currentUser.rol === 'admin';
 const rqVe = () => !!currentUser && !modoVista && tieneReal('req_ver');   // ve el módulo quien tenga «ver» (o ingresar/gestionar) o participe en algún requerimiento
@@ -12632,6 +12648,7 @@ async function rqDeclMontar(r){
       ${faltan.map((x, i) => `<div class="rq-sub">💡 Este punto tiene <b>${escHtml(x.mod)}${x.pot ? ' ' + x.pot + ' W' : ''}</b> · ${escHtml(x.con)}, que no está en el catálogo.${stkAdmin() ? ` <a data-crear="${i}">Crear modelo</a>` : ''}</div>`).join('')}
       <div class="stk-lin"><button type="button" class="rq-btn" id="rqDecMas">＋ Otro elemento (luminaria o gancho)</button><input type="text" id="rqDecNota" maxlength="120" placeholder="Nota (opcional)" style="flex:1;min-width:110px"><button type="button" class="rq-btn rq-p" id="rqDecAdd">Declarar</button><span class="rq-err" id="rqDecErr"></span></div>
       <div class="rq-sub">El administrador lo valida antes de que afecte la bodega.${STK.datos.some(x => x.categoria === 'gancho' && x.activo) ? '' : ' Aún no hay ganchos cargados: el administrador los crea en 📦 Stock.'}</div>` : ''}</div>`;
+    rqPlegar(z, 'decl', pend.length ? pend.length + ' por validar' : '');
     stkEnlazarValidar(z, async () => { await rqDeclMontar(r); if(rqEl('rqMat')) rqMaterialMontar(r); stkRecargaSilenciosa(); });
     z.querySelectorAll('button[data-del]').forEach(b => b.onclick = async () => { const [a, t] = b.dataset.del.split('|'); try{ await db.rpc('req_declarar_material', {p_req: r.id, p_articulo: a, p_tipo: t, p_cantidad: 0, p_nota: null}); await rqDeclMontar(r); }catch(e){ alert(e.message); } });
     const L = z.querySelector('#rqDecLs');
@@ -12848,6 +12865,7 @@ async function rqDeudaMontar(r){
       ${r.estado === 'cerrado' && esAdmin ? '<div class="rq-sub">🔒 Requerimiento cerrado: reábrelo para cambiar el material.</div>' : ''}
       ${puedeEditar ? `<div id="rqDeuLs" style="margin-top:8px;"></div><div class="stk-lin"><button type="button" class="rq-btn" id="rqDeuMas">＋ Otro elemento (luminaria o gancho)</button><button type="button" class="rq-btn rq-p" id="rqDeuAdd">＋ Debo entregar</button><span class="rq-err" id="rqDeuErr"></span></div>
       <div class="rq-sub">${['instalacion', 'luminaria', 'otro'].includes(r.tipo) ? 'Queda reservado ahora (baja el disponible); al cerrar el requerimiento baja de la bodega. Si lo anulas, se libera.' : 'Equipo que se debe suministrar. Lleva la cuenta de lo pendiente y lo entregado.'}</div>` : ''}</div>`;
+    rqPlegar(z, 'deu', ds.some(d => d.pendiente) ? ds.filter(d => d.pendiente).length + ' pendiente' + (ds.filter(d => d.pendiente).length > 1 ? 's' : '') : '');
     const rec = async () => { await rqDeudaMontar(r); await stkTrasCambio(r); };
     stkEnlazarEntregar(z, rec);
     z.querySelectorAll('button[data-q]').forEach(b => b.onclick = async () => { try{ await db.rpc('req_deuda_set', {p_req: r.id, p_articulo: b.dataset.q, p_cantidad: 0}); await rec(); }catch(e){ alert(e.message); } });
