@@ -8422,9 +8422,9 @@ function renderHistograma(d, ini, fin){
   // Barras
   let etqs = '';
   bins.forEach((n, k) => {
-    const h = ih * n / tope, x = ml + k * bw + bw * 0.16, w = bw * 0.68, y = mt + ih - h, ult = k === 7;
+    const h = ih * n / tope, x = ml + k * bw, w = bw, y = mt + ih - h, ult = k === 7;
     g += `<g class="hg-barra"><rect x="${ml + k * bw}" y="${mt}" width="${bw}" height="${ih}" fill="transparent"/>`;
-    if(n > 0) g += `<path d="M${x} ${mt + ih} V${y + Math.min(6, h)} Q${x} ${y} ${x + Math.min(6, w / 2)} ${y} H${x + w - Math.min(6, w / 2)} Q${x + w} ${y} ${x + w} ${y + Math.min(6, h)} V${mt + ih} Z" fill="url(#${ult ? 'hgNa' : 'hgAz'})" filter="url(#hgSombra)"/>`;
+    if(n > 0) g += `<path d="M${x} ${mt + ih} V${y + Math.min(3, h)} Q${x} ${y} ${x + Math.min(3, w / 2)} ${y} H${x + w - Math.min(3, w / 2)} Q${x + w} ${y} ${x + w} ${y + Math.min(3, h)} V${mt + ih} Z" fill="url(#${ult ? 'hgNa' : 'hgAz'})" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`;
     g += `<title>${etiquetas[k]} días: ${n} fallas (${fp(pct(n))}) · acumulado ${fp(pct(acum[k]))}</title></g>`;
     if(n > 0){
       const cx = x + w / 2;
@@ -8433,7 +8433,8 @@ function renderHistograma(d, ini, fin){
       if(h >= 26) etqs += `<text x="${cx}" y="${mt + ih - 7}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#fff">${n}</text>`;
       else etqs += `<text x="${cx}" y="${y - 6}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#1f4d3d" stroke="#fff" stroke-width="3" paint-order="stroke">${n}</text>`;
     }
-    g += `<text x="${x + w / 2}" y="${mt + ih + 17}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1d2b25">${etiquetas[k]}</text>`;
+    if(ult) g += `<text x="${x + w / 2 + 3}" y="${mt + ih + 18}" text-anchor="middle" font-size="11" fill="#5b6a63">o más</text>`;
+    g += `<line x1="${x}" y1="${mt + ih}" x2="${x}" y2="${mt + ih + 5}" stroke="#9fb0a7"/><text x="${x}" y="${mt + ih + 18}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1d2b25">${k}</text>`;
   });
   // Línea de porcentaje acumulado
   if(total){
